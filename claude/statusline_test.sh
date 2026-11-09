@@ -314,6 +314,7 @@ FAKE
 
 cat > "$local_bin/claude" <<FAKE
 #!/bin/sh
+printf '%s\n' "\$*" > "$tmp/claude-args"
 printf '%s' '{"result":"Current session: 42% used, resets Oct 1 at 7pm (Asia/Omsk)\nCurrent week (all models): 13% used, resets Oct 5 at 7pm (Asia/Omsk)"}'
 FAKE
 chmod +x "$local_bin/curl" "$local_bin/claude"
@@ -372,6 +373,8 @@ rm -f "$cache_file"
 ANTHROPIC_BASE_URL="https://api.anthropic.com" sh "$refresh"
 is "a non-z.ai base URL falls through to the /usage path" \
   "42" "$(jq -r '.session.pct // empty' "$cache_file")"
+like "the /usage probe runs with hooks disabled" \
+  '--settings \{"disableAllHooks":true\}' "$(cat "$tmp/claude-args")"
 rm -f "$cache_file"
 
 # ---- patch-settings.sh ------------------------------------------------------

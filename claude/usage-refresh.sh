@@ -199,10 +199,15 @@ to_epoch() {
 }
 
 # `/usage` resolves client-side: no API call, no tokens, no cost.
+# Hooks are off because this probe inherits the calling session's terminal env
+# (TUIOS_PANE_ID, HERDR_PANE_ID): its SessionStart and SessionEnd hooks would
+# report to the parent's pane, which drops that agent's state and harness until
+# its next event, and tuios then lists the pane as "claude N".
+probe_settings='{"disableAllHooks":true}'
 if command -v timeout >/dev/null 2>&1; then
-  raw=$(timeout 60 claude -p "/usage" --output-format json 2>/dev/null | jq -r '.result // empty' 2>/dev/null)
+  raw=$(timeout 60 claude -p "/usage" --output-format json --settings "$probe_settings" 2>/dev/null | jq -r '.result // empty' 2>/dev/null)
 else
-  raw=$(claude -p "/usage" --output-format json 2>/dev/null | jq -r '.result // empty' 2>/dev/null)
+  raw=$(claude -p "/usage" --output-format json --settings "$probe_settings" 2>/dev/null | jq -r '.result // empty' 2>/dev/null)
 fi
 [ -n "$raw" ] || exit 0
 
