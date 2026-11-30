@@ -35,6 +35,8 @@ Copies into `~/.claude/`:
 - `usage-refresh.sh` — background helper caching `/usage` into `~/.claude/usage-cache.json`
   (or the Z.ai quota endpoint, when `ANTHROPIC_BASE_URL` points at Z.ai)
 - `commands/my-usage.md` — `/my-usage`, reads that cache and reports subscription limits
+- `skills/ponytail-audit/`, `skills/ponytail-review/` — `/ponytail-audit` and
+  `/ponytail-review`, vendored from upstream; see [Vendored skills](#vendored-skills)
 
 `settings.json` is not overwritten: only its `statusLine` key is patched in with `jq`, so
 `model`, `theme`, `effortLevel` and `enabledPlugins` stay machine-local. Requires `jq`.
@@ -52,6 +54,26 @@ Rules that only apply to one codebase belong in that repo's own `CLAUDE.md`.
 
 Not to be confused with `~/.claude/projects/<project>/memory/`: those files are per-project,
 written by Claude as it works, and not managed by this repo.
+
+### Vendored skills
+
+`claude/skills/` holds skills copied in from elsewhere instead of written here, installed as
+user-level skills so `/ponytail-audit` and `/ponytail-review` work in every project without
+the ponytail plugin. Both are report-only: ranked findings, no code changes.
+
+Each `SKILL.md` is a byte-for-byte copy of the same path under `skills/` in
+[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) at commit `ebd8654`
+(2026-11-22). Fix things upstream and re-vendor rather than patching here; to see what changed:
+
+```sh
+for s in ponytail-audit ponytail-review; do
+  curl -fsSL "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/skills/$s/SKILL.md" \
+    | diff - "claude/skills/$s/SKILL.md"
+done
+```
+
+`make install-claude` copies each skill directory into the existing `~/.claude/skills/`, so a
+skill that came from elsewhere (`tatr`) is left alone.
 
 ### Ticket extension (opt-in)
 
