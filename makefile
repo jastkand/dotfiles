@@ -115,8 +115,8 @@ install-iterm2:
 # Preferences install as a user-level rule, not as ~/.claude/CLAUDE.md: rules in
 # ~/.claude/rules/*.md load unconditionally in every project, exactly like the user
 # CLAUDE.md does, so this repo can own its file outright while ~/.claude/CLAUDE.md stays
-# free for hand-written notes that no `make` will ever clobber. dotfiles.md itself IS
-# overwritten wholesale -- edit it in this repo, not in ~/.claude.
+# free for hand-written notes that no `make` will ever clobber. dotfiles.md is symlinked
+# so edits made to ~/.claude/rules/dotfiles.md from other sessions land directly in git.
 #
 # Each claude/skills/<name>/ is a vendored upstream skill (see README) and copies into the
 # existing ~/.claude/skills, so a skill that came from elsewhere (tatr) is left alone. The
@@ -124,7 +124,7 @@ install-iterm2:
 # rather than the directory.
 install-claude:
 	@mkdir -p $(CLAUDE_DIR)/commands $(CLAUDE_DIR)/rules $(CLAUDE_DIR)/skills
-	@cp ./claude/rules/dotfiles.md $(CLAUDE_DIR)/rules/dotfiles.md
+	@ln -sfn "$(CURDIR)/claude/rules/dotfiles.md" "$(CLAUDE_DIR)/rules/dotfiles.md"
 	@cp ./claude/statusline.sh $(CLAUDE_DIR)/statusline.sh
 	@cp ./claude/usage-refresh.sh $(CLAUDE_DIR)/usage-refresh.sh
 	@chmod +x $(CLAUDE_DIR)/statusline.sh $(CLAUDE_DIR)/usage-refresh.sh
