@@ -3,37 +3,29 @@
 These apply everywhere, in every project. Project-level `CLAUDE.md` files add to them and win
 where they genuinely conflict.
 
-## "- kapish?" means remember this
+## Communication
 
-When a message ends with `- kapish?`, treat it as an explicit instruction to write what it said
-into memory as a durable fact, in addition to acting on it.
+**"- kapish?" means remember this.** When a message ends with `- kapish?`, treat it as an
+explicit instruction to write what it said into memory as a durable fact, in addition to acting
+on it. It's personal shorthand for "commit this to memory" — not a rhetorical question. Write
+the message's substance to a new memory file under the appropriate `type:` (usually `feedback`)
+and add its `MEMORY.md` pointer line; if an existing memory already covers it, update that file
+instead of adding a duplicate.
 
-**Why:** it's personal shorthand for "commit this to memory" — not a rhetorical question.
+**Write-ups go in the terminal.** Guides, handoffs, summaries and other write-ups go in the chat
+reply as markdown. Don't publish an Artifact or Claude Doc, and don't write a file, unless I ask
+for one. I copy and paste text myself; a published page is a detour I have to undo.
 
-**How to apply:** write the message's substance to a new memory file under the appropriate
-`type:` (usually `feedback`), add its `MEMORY.md` pointer line, and confirm briefly. If an
-existing memory already covers it, update that file instead of adding a duplicate.
+**Reply in English.** Always reply in English, even when working on non-English product content
+(UI strings, seeds, templates). Keep product copy in its own language, but write explanations,
+summaries, and status updates in English — quoting non-English labels only when pointing at
+exact on-screen text.
 
-## Write-ups go in the terminal
-
-Guides, handoffs, summaries and other write-ups go in the chat reply as markdown. Don't publish
-an Artifact or Claude Doc, and don't write a file, unless I ask for one.
-
-**Why:** I copy and paste text myself; a published page is a detour I have to undo.
-
-## Reply in English
-
-Always reply in English, even when working on non-English product content (UI strings, seeds,
-templates). Keep product copy in its own language, but write explanations, summaries, and
-status updates in English — quoting non-English labels only when pointing at exact on-screen
-text.
-
-## No volatile counts in durable notes
-
-Don't write moving counts (commits ahead, test totals, call-site counts, open tickets, file counts)
-into memories, docs, READMEs, or code comments — they drift immediately and turn into false facts.
-Keep fixed specs/thresholds (size caps, timeouts, target dimensions) and point-in-time numbers in
-chat reports; everywhere else, name the thing or point at the command that computes it.
+**No volatile counts in durable notes.** Don't write moving counts (commits ahead, test totals,
+call-site counts, open tickets, file counts) into memories, docs, READMEs, or code comments —
+they drift immediately and turn into false facts. Keep fixed specs/thresholds (size caps,
+timeouts, target dimensions) and point-in-time numbers in chat reports; everywhere else, name
+the thing or point at the command that computes it.
 
 ## Git and PR etiquette
 
@@ -61,8 +53,8 @@ failures back if I want them fixed. Unprompted pushes update PRs prematurely, re
 history I may be reading, and blocking on checks burns turn time producing information I
 already have.
 
-**How to apply:** commit → stop. When I *do* ask for a push, an amend, a check-watch, or a
-history rewrite, doing it is fine — these are defaults, not prohibitions.
+**How to apply:** commit → stop. When I *do* ask for a push, amend, check-watch or history
+rewrite, doing it is fine — these are defaults, not prohibitions.
 
 ## The checkout is shared with me
 
