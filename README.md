@@ -46,11 +46,13 @@ Copies into `~/.claude/`:
 `claude/rules/dotfiles.md` holds the rules that should hold everywhere — git/PR etiquette, `gh`
 over the GitHub MCP tools, never reading or inlining secrets, and what `- kapish?` means.
 
-It installs to `~/.claude/rules/dotfiles.md`. User-level rules load unconditionally in every
-project, the same as `~/.claude/CLAUDE.md` would, but keep the two concerns apart: this file is
-**overwritten wholesale** on every `make install-claude` (edit it here, not there), while
-`~/.claude/CLAUDE.md` is never written by this repo and stays free for machine-local notes.
-Rules that only apply to one codebase belong in that repo's own `CLAUDE.md`.
+It installs to `~/.claude/rules/dotfiles.md` as a **symlink** to `claude/rules/dotfiles.md` in
+this repo, so the two are always the same file: an edit made in either place shows up in both,
+and `make install-claude` can never clobber one with the other. User-level rules load
+unconditionally in every project, the same as `~/.claude/CLAUDE.md` would, but keep the two
+concerns apart: this repo owns `rules/dotfiles.md`, while `~/.claude/CLAUDE.md` is never
+written by this repo and stays free for machine-local notes. Rules that only apply to one
+codebase belong in that repo's own `CLAUDE.md`.
 
 Not to be confused with `~/.claude/projects/<project>/memory/`: those files are per-project,
 written by Claude as it works, and not managed by this repo.
