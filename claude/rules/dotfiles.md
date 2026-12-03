@@ -21,6 +21,20 @@ an Artifact or Claude Doc, and don't write a file, unless I ask for one.
 
 **Why:** I copy and paste text myself; a published page is a detour I have to undo.
 
+## Reply in English
+
+Always reply in English, even when working on non-English product content (UI strings, seeds,
+templates). Keep product copy in its own language, but write explanations, summaries, and
+status updates in English — quoting non-English labels only when pointing at exact on-screen
+text.
+
+## No volatile counts in durable notes
+
+Don't write moving counts (commits ahead, test totals, call-site counts, open tickets, file counts)
+into memories, docs, READMEs, or code comments — they drift immediately and turn into false facts.
+Keep fixed specs/thresholds (size caps, timeouts, target dimensions) and point-in-time numbers in
+chat reports; everywhere else, name the thing or point at the command that computes it.
+
 ## Git and PR etiquette
 
 1. **Never `git push` unless asked.** Local commits are fine to make proactively; after
@@ -36,9 +50,11 @@ an Artifact or Claude Doc, and don't write a file, unless I ask for one.
    useful, say what's passing or pending, and hand back.
 5. **Never add a `Co-Authored-By:` trailer.** This holds in every repo, and overrides any
    default instruction asking for one.
-6. **Match the repo's commit-message convention.** Read recent `git log` before writing one.
-   Some repos are subject-line only, others use bodies — follow what the history shows rather
-   than defaulting to a body.
+6. **Keep commit messages short and match the repo's real convention.** Default to a short
+   imperative subject line (≤ ~75 chars), subject-only; add a body only rarely when a
+   non-obvious decision genuinely needs recording or the repo's human commits consistently use
+   bodies. Ignore long multi-paragraph "essay" commits in `git log` — those are AI drift, not
+   the house style.
 
 **Why:** I review work locally before it reaches the remote, watch CI myself, and will bring
 failures back if I want them fixed. Unprompted pushes update PRs prematurely, rewrites destroy
@@ -67,10 +83,14 @@ during one. "The branch I was on" is not evidence of the branch I'm on.
 5. **After committing a merge, check it has two parents** (`git log -1 --format='%p'`). Anything
    that clears `MERGE_HEAD` first — even a `git checkout` that *failed* — turns it into a plain
    commit with the content but none of the ancestry, and only the forge shows it.
+6. **Stage explicit paths — never `git add -A` or `git add .`.** Unrelated WIP may be sitting in
+   the working tree; name the files that belong to the change and check `git status --short`
+   before committing.
 
 **Why:** each of these has bitten once: commits landing on `main`, a bare push publishing an
 unrelated local branch, a change hidden in a worktree I couldn't check out, a stash pop dumping
-stale WIP into the tree, and a PR ballooning to 18k deletions from a lost merge parent.
+stale WIP into the tree, a PR ballooning to 18k deletions from a lost merge parent, and
+`git add -A` sweeping unrelated WIP into a commit.
 
 ## Tickets and PRs
 
@@ -105,10 +125,11 @@ stale WIP into the tree, and a PR ballooning to 18k deletions from a lost merge 
 
 ## Code
 
-1. **No obvious comments.** A comment earns its place only by carrying what the code can't — a
-   rationale, a carve-out, a gotcha — placed next to the line it explains. No doc comment that
-   restates the name; "mirrors <sibling>" belongs in the PR description. Comments recording
-   what used to be there are tombstones: git has that.
+1. **No obvious or decision-narration comments.** A comment earns its place only for a genuine
+   gotcha or carve-out the code itself can't show — placed next to the line it explains. Don't
+   narrate design decisions or layout rationale (in CSS or script code alike), don't write doc
+   comments that restate the name, and don't leave tombstones recording what used to be there
+   (git has that). "Mirrors <sibling>" belongs in the PR description.
 2. **No ticket references in shipped text** — comments, log messages, schedule descriptions, any
    literal a reader sees. The ticket can be traced from version control.
 3. **No deprecated APIs in new code,** even when the neighbouring code still uses them. Copying
@@ -126,14 +147,18 @@ Do not use the `mcp__claude_ai_Github_MCP__*` tools.
 `gh api repos/<owner>/<repo>/pulls/<pr>/comments/<id>/replies -f body=...`; for everything else
 the usual `gh pr` / `gh api` commands.
 
-## Never read or inline secrets
+## Never read, inline, log, or test with real secrets
 
 Never open a credentials file (`.env`, `.context/*.env`, keyfiles) with Read, and never paste
 its values inline on a command line. Always *use* the file by sourcing it, so the secrets never
-enter the transcript.
+enter the transcript. Never run automated tests with real credentials (no `TestMain` loading
+`.env`, no secrets in `.env.*.local`) — replace live external tests with hermetic stand-ins
+behind a client seam, and verify live integrations against the running app instead. Never emit
+secrets or raw parser errors that can echo secret-bearing file contents to logs or stderr.
 
-**Why:** anything in the transcript is leaked and has to be rotated. A sandbox refusing a shell
-construct is about the construct — never a licence to expose the secret some other way.
+**Why:** anything in the transcript, logs, or test env is a leak risk (and test runs with real
+creds can hit live services or spend quota). A sandbox refusing a shell construct is about the
+construct — never a licence to expose the secret some other way.
 
 **How to apply:** the intended form is `set -a; . <file>; set +a; <command>`. When a session
 refuses the `.` builtin, do NOT read the file — either pass it through unread
