@@ -18,18 +18,26 @@ const REFRESH_MS = 30_000;
 
 export default function registerStatusline(pi: ExtensionAPI, quotaSource: QuotaSource): void {
   let timer: ReturnType<typeof setInterval> | undefined;
+  let stopped = false;
 
   const render = async (ctx: ExtensionContext): Promise<void> => {
-    if (!ctx.hasUI) return;
-    const ticket = await detectTicket(pi, ctx.cwd, pi.getSessionName());
-    const quota = await quotaSource.get(ctx);
-    const color = (pct: number, text: string) =>
-      pct > 90 ? ctx.ui.theme.fg("error", text) : pct >= 70 ? ctx.ui.theme.fg("warning", text) : text;
-    const parts = [
-      ...(ticket ? [ticket.url ? hyperlink(ticket.id, ticket.url) : ticket.id] : []),
-      ...(quota ? formatQuota(quota, Math.floor(Date.now() / 1000), color) : []),
-    ];
-    ctx.ui.setStatus(STATUS_KEY, parts.length > 0 ? parts.join(" · ") : undefined);
+    try {
+      if (stopped || !ctx.hasUI) return;
+      const ticket = await detectTicket(pi, ctx.cwd, pi.getSessionName());
+      const quota = await quotaSource.get(ctx);
+      const color = (pct: number, text: string) =>
+        pct > 90 ? ctx.ui.theme.fg("error", text) : pct >= 70 ? ctx.ui.theme.fg("warning", text) : text;
+      const parts = [
+        ...(ticket ? [ticket.url ? hyperlink(ticket.id, ticket.url) : ticket.id] : []),
+        ...(quota ? formatQuota(quota, Math.floor(Date.now() / 1000), color) : []),
+      ];
+      ctx.ui.setStatus(STATUS_KEY, parts.length > 0 ? parts.join(" · ") : undefined);
+    } catch (error) {
+      // /reload or a session switch retires the ctx while a render is still awaiting git or
+      // the quota request. That render is dropped: the timer fires it unobserved, so the
+      // stale-ctx error would otherwise take the whole process down.
+      if (!stopped) throw error;
+    }
   };
 
   pi.on("session_start", async (_event, ctx) => {
@@ -44,6 +52,7 @@ export default function registerStatusline(pi: ExtensionAPI, quotaSource: QuotaS
   pi.on("turn_start", async (_event, ctx) => render(ctx));
   pi.on("agent_settled", async (_event, ctx) => render(ctx));
   pi.on("session_shutdown", async () => {
+    stopped = true;
     if (timer) clearInterval(timer);
     timer = undefined;
   });

@@ -1,18 +1,19 @@
 // Tests for the pure half of pi/extensions: conf parsing and ticket detection, the quota
-// parser and formatters, the memory store, and /code-review. Run with `make test-pi`, or
-// directly:
+// parser and formatters, the memory store, /code-review, and the statusline's shutdown
+// guard (pi-tui mocked). Run with `make test-pi`, or directly:
 // bun test pi/test
 //
 // The cases mirror claude/statusline_test.sh where the two implementations must agree, and
 // run against a temp dir, so the real ~/.pi/agent is neither read nor written.
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import registerCodeReview from "../extensions/code-review.ts";
 import { buildReviewPrompt, parseReviewArgs } from "../extensions/code-review-prompt.ts";
+import type { QuotaSource } from "../extensions/quota-source.ts";
 import {
   appendNote,
   buildMemorySection,
@@ -22,7 +23,7 @@ import {
   memoryFileName,
   replaceNote,
 } from "../extensions/memory-store.ts";
-import { cacheJson, fetchQuota, formatCountdown, formatLongCountdown, formatQuota, parseQuota, usageTable } from "../extensions/zai-quota.ts";
+import { cacheJson, fetchQuota, formatCountdown, formatLongCountdown, formatQuota, parseQuota, usageTable, type Quota } from "../extensions/zai-quota.ts";
 import { confPaths, findTicket, loadTicketConfig, parseConf, ticketFromConf, ticketFromEnv, ticketFromValues } from "../extensions/statusline.conf.ts";
 
 const tmpDirs: string[] = [];
@@ -397,5 +398,66 @@ describe("code review", () => {
     expect(sent).toHaveLength(2);
     expect(level).toBe("max");
     expect(notices).toHaveLength(1);
+  });
+});
+
+// ---- statusline -------------------------------------------------------------
+
+describe("statusline", () => {
+  test("a render still awaiting when the session shuts down is dropped; other failures still surface", async () => {
+    mock.module("@earendil-works/pi-tui", () => ({ hyperlink: (text: string) => text }));
+    const { default: registerStatusline } = await import("../extensions/statusline.ts");
+    let stale = false;
+    const statuses: Array<string | undefined> = [];
+    // Like pi's ctx, every property throws once the runtime the ctx belongs to is retired.
+    const ctx = {
+      get hasUI() {
+        if (stale) throw new Error("stale ctx");
+        return true;
+      },
+      get cwd() {
+        if (stale) throw new Error("stale ctx");
+        return "/repo";
+      },
+      get ui() {
+        if (stale) throw new Error("stale ctx");
+        return { setStatus: (_key: string, text: string | undefined) => statuses.push(text), theme: { fg: (_color: string, text: string) => text } };
+      },
+    };
+    const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
+    const pi = {
+      on: (event: string, handler: (event: unknown, ctx: unknown) => Promise<void>) => handlers.set(event, handler),
+      exec: async () => ({ code: 1, stdout: "" }),
+      getSessionName: () => undefined,
+    } as unknown as ExtensionAPI;
+    const quotaSource: QuotaSource = { get: () => new Promise(() => {}) };
+    // Each render gets its own pending quota request, steered through resolve and reject.
+    const start = () => {
+      let resolve!: (quota: Quota | undefined) => void;
+      let reject!: (error: Error) => void;
+      const pending = new Promise<Quota | undefined>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      quotaSource.get = () => pending;
+      registerStatusline(pi, quotaSource);
+      return { render: handlers.get("agent_settled")!({ type: "agent_settled" }, ctx), resolve, reject };
+    };
+
+    const ok = start();
+    ok.resolve(undefined);
+    await ok.render;
+    expect(statuses).toEqual([undefined]);
+
+    const failing = start();
+    failing.reject(new Error("quota source broke"));
+    await expect(failing.render).rejects.toThrow("quota source broke");
+
+    const interrupted = start();
+    await handlers.get("session_shutdown")!({ type: "session_shutdown" }, {});
+    stale = true;
+    interrupted.reject(new Error("stale ctx"));
+    await expect(interrupted.render).resolves.toBeUndefined();
+    expect(statuses).toEqual([undefined]);
   });
 });
