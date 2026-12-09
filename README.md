@@ -2,8 +2,10 @@
 
 ```sh
 make bootstrap      # fresh machine: brew packages, then configs
-make                # configs only (vim + claude + git + zsh + herdr)
+make                # configs only (vim + claude + pi + git + zsh + herdr)
 make install-claude
+make install-pi     # ~/.pi/agent: the same rules and skills, plus the footer/memory
+                    # extension -- all symlinks into this repo
 make install-git    # ~/.gitignore_global, plus an include.path entry so this repo's
                     # .gitconfig applies. ~/.gitconfig itself is never overwritten:
                     # identity, gpg and lfs settings are machine-local
@@ -43,10 +45,12 @@ Copies into `~/.claude/`:
 
 ### Standing preferences
 
-`claude/rules/dotfiles.md` holds the rules that should hold everywhere — git/PR etiquette, `gh`
+`rules/dotfiles.md` holds the rules that should hold everywhere — git/PR etiquette, `gh`
 over the GitHub MCP tools, never reading or inlining secrets, and what `- kapish?` means.
+Both harnesses load it, and its wording is harness-neutral except for the one bullet that
+cannot be: how `- kapish?` is written to memory.
 
-It installs to `~/.claude/rules/dotfiles.md` as a **symlink** to `claude/rules/dotfiles.md` in
+For Claude Code it installs to `~/.claude/rules/dotfiles.md` as a **symlink** to `rules/dotfiles.md` in
 this repo, so the two are always the same file: an edit made in either place shows up in both,
 and `make install-claude` can never clobber one with the other. User-level rules load
 unconditionally in every project, the same as `~/.claude/CLAUDE.md` would, but keep the two
@@ -59,7 +63,7 @@ written by Claude as it works, and not managed by this repo.
 
 ### Vendored skills
 
-`claude/skills/` holds skills copied in from elsewhere instead of written here, installed as
+`skills/` holds skills copied in from elsewhere instead of written here, installed as
 user-level skills so `/ponytail-audit` and `/ponytail-review` work in every project without
 the ponytail plugin. Both are report-only: ranked findings, no code changes.
 
@@ -70,12 +74,14 @@ Each `SKILL.md` is a byte-for-byte copy of the same path under `skills/` in
 ```sh
 for s in ponytail-audit ponytail-review; do
   curl -fsSL "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/skills/$s/SKILL.md" \
-    | diff - "claude/skills/$s/SKILL.md"
+    | diff - "skills/$s/SKILL.md"
 done
 ```
 
 `make install-claude` copies each skill directory into the existing `~/.claude/skills/`, so a
-skill that came from elsewhere (`tatr`) is left alone.
+skill that came from elsewhere (`tatr`) is left alone. `make install-pi` symlinks the same
+directories into `~/.pi/agent/skills/`: pi implements the same Agent Skills spec, so the files
+need no changes.
 
 ### Ticket extension (opt-in)
 
@@ -100,7 +106,9 @@ TICKET_URL=https://linear.app/your-workspace/issue/{ticket}
 
 The prefix is matched case-insensitively against the session name first, then the git branch —
 `feature/proj-1234-add-thing` becomes a clickable `PROJ-1234`. Drop `TICKET_URL` to show the bare
-id. `CLAUDE_STATUSLINE_TICKET_PREFIX` / `CLAUDE_STATUSLINE_TICKET_URL` override both files.
+id. `CLAUDE_STATUSLINE_TICKET_PREFIX` / `CLAUDE_STATUSLINE_TICKET_URL` override both files
+(`PI_STATUSLINE_TICKET_PREFIX` / `PI_STATUSLINE_TICKET_URL` for pi, which reads the same
+files).
 
 `TICKET_PREFIX` also takes a comma-separated list — `TICKET_PREFIX=PROJ,ENG` — for a repo whose
 branches carry keys from more than one project. All of them share the single `TICKET_URL`, which
@@ -117,12 +125,60 @@ shows the plain id.
 ### Tests
 
 ```sh
-make test   # == make test-claude
+make test   # == make test-claude + make test-pi
 ```
 
 `claude/statusline_test.sh` renders the statusline against a fake `$HOME` and a throwaway git
 repo, covering the config precedence chain, every incomplete-config case, and `patch-settings.sh`.
 It touches nothing outside its temp dir.
+
+`pi/test/dotfiles.test.ts` (`bun test`) covers the pure half of the pi extension with the same
+cases — conf parsing, the precedence chain, ticket detection, the quota windows and
+countdowns, the memory store — so the two statuslines are held to one behaviour.
+
+## Pi
+
+```sh
+make install-pi
+```
+
+Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings.json`,
+`mcp.json`, `auth.json` and herdr's own extension stay as they are):
+
+- `AGENTS.md` → `rules/dotfiles.md`. pi loads exactly one context file per directory —
+  `AGENTS.override.md`, then `AGENTS.md`, then `CLAUDE.md` — from the agent directory in every
+  project, trust or not, so this is the user-level rules file under pi's conventional name.
+  An existing real `AGENTS.md` stops the target instead of being replaced. Machine-local notes
+  go in `~/.pi/agent/APPEND_SYSTEM.md`, which pi loads alongside; note that a project's
+  `.pi/APPEND_SYSTEM.md` *replaces* it for that project.
+- `skills/<name>` → `skills/<name>` for each vendored skill.
+- `extensions/dotfiles` → `pi/extensions/`, whose `index.ts` loads three things:
+
+  - **Footer segments.** pi's built-in footer already shows the folder, branch, model and
+    thinking level. The extension adds the ticket id (same `statusline.conf`, same lookup
+    order and detection rules as the Claude statusline, as an OSC 8 link when `TICKET_URL` is
+    set) and the GLM plan quota (`S:<pct>% (<countdown>) · W:<pct>%`, yellow from 70% and red
+    above 90%) through
+    `ctx.ui.setStatus`, so they land on the footer's status row and keep working across pi
+    upgrades. The quota comes from the same Z.ai endpoint `usage-refresh.sh` reads, at most
+    once a minute, and is cached to `~/.pi/agent/usage-cache.json` in the same shape.
+  - **`/my-usage`** prints the quota table into the transcript without entering the model's
+    context, so it costs no tokens. There is no `/usage` fallback: it is Z.ai-only.
+  - **`remember`** and **`/memory`.** pi has no built-in memory, so `- kapish?` relies on a tool
+    the model calls: `remember` appends a dated note to `~/.pi/agent/memory/<topic>.md`
+    (`feedback.md` by default; `replace` updates an existing note, `forget` deletes one), and
+    every later session gets all notes injected into its system prompt as a `<memory>`
+    section. `/memory` shows what is loaded. The files are plain Markdown, editable by hand.
+
+  The plan key is resolved from pi's own credentials and goes straight into a request header;
+  it is never read from a file or printed. `/reload` picks up an edit to any of the above.
+
+Not migrated, because pi needs none of them: the `gopls-lsp` plugin, `CLAUDE_CODE_AUTO_MODE_SERVER`
+and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`enableAnalytics` is off by default). Model,
+thinking level and theme are already set in `~/.pi/agent/settings.json`; the Claude
+`API_TIMEOUT_MS` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW` correspond to `retry.provider.timeoutMs`
+and `compaction.reserveTokens` if you want the same values. herdr's agent-state integration
+for pi is the extension it installs itself in `~/.pi/agent/extensions/`.
 
 ## Herdr
 

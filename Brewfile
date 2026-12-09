@@ -11,6 +11,7 @@ brew "gnupg"     # .gitconfig gpg.program
 brew "herdr"     # herdr/config.toml, and the iterm2/Herdr.json profile's key chords
 brew "tuios"     # the iterm2/Tuios.json profile
 brew "jq"        # claude/statusline.sh, patch-settings.sh, statusline_test.sh
+brew "bun"       # runs pi (installed with bun install -g), and make test-pi
 brew "vim"       # .vimrc, and the `vi` alias in .zshrc
 brew "zsh"
 brew "ripgrep"   # the rg in FZF_DEFAULT_COMMAND

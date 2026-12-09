@@ -1,4 +1,5 @@
 CLAUDE_DIR ?= $(HOME)/.claude
+PI_DIR ?= $(HOME)/.pi/agent
 
 # Without this a bare `make` would run whatever target happens to come first, which is
 # bootstrap -- and bootstrap reaches for brew. Plain `make` stays the harmless one: it
@@ -7,17 +8,23 @@ CLAUDE_DIR ?= $(HOME)/.claude
 
 TUIOS_DIR ?= $(HOME)/Library/Application Support/tuios
 
-.PHONY: bootstrap install install-vim install-claude install-git install-zsh install-herdr install-tuios install-iterm2 install-brew check-brew test test-claude
+.PHONY: bootstrap install install-vim install-claude install-pi install-git install-zsh install-herdr install-tuios install-iterm2 install-brew check-brew test test-claude test-pi
 
 # Fresh machine: packages first, then the configs that depend on them.
 bootstrap: install-brew install
 
-install: install-vim install-claude install-git install-zsh install-herdr install-tuios install-iterm2
+install: install-vim install-claude install-pi install-git install-zsh install-herdr install-tuios install-iterm2
 
-test: test-claude
+test: test-claude test-pi
 
 test-claude:
 	@sh ./claude/statusline_test.sh
+
+# The pure half of the pi extension: conf parsing and ticket detection, the quota parser
+# and formatters, and the memory store. bun is what pi itself runs on here.
+test-pi:
+	@command -v bun >/dev/null 2>&1 || { echo "test-pi: bun is required (https://bun.sh)"; exit 2; }
+	@bun test ./pi/test
 
 # --no-upgrade: install what is missing, never touch what is already there. Without it
 # brew bundle treats "installed but outdated" as unsatisfied and upgrades it, which turns
@@ -115,19 +122,48 @@ install-iterm2:
 # Preferences install as a user-level rule, not as ~/.claude/CLAUDE.md: rules in
 # ~/.claude/rules/*.md load unconditionally in every project, exactly like the user
 # CLAUDE.md does, so this repo can own its file outright while ~/.claude/CLAUDE.md stays
-# free for hand-written notes that no `make` will ever clobber. dotfiles.md is symlinked
-# so edits made to ~/.claude/rules/dotfiles.md from other sessions land directly in git.
+# free for hand-written notes that no `make` will ever clobber. rules/dotfiles.md is the
+# same file pi loads as ~/.pi/agent/AGENTS.md, symlinked so an edit made from either
+# harness's side lands directly in git.
 #
-# Each claude/skills/<name>/ is a vendored upstream skill (see README) and copies into the
+# Each skills/<name>/ is a vendored upstream skill (see README) and copies into the
 # existing ~/.claude/skills, so a skill that came from elsewhere (tatr) is left alone. The
 # glob deliberately has no trailing slash: with one, BSD cp copies a directory's contents
 # rather than the directory.
 install-claude:
 	@mkdir -p $(CLAUDE_DIR)/commands $(CLAUDE_DIR)/rules $(CLAUDE_DIR)/skills
-	@ln -sfn "$(CURDIR)/claude/rules/dotfiles.md" "$(CLAUDE_DIR)/rules/dotfiles.md"
+	@ln -sfn "$(CURDIR)/rules/dotfiles.md" "$(CLAUDE_DIR)/rules/dotfiles.md"
 	@cp ./claude/statusline.sh $(CLAUDE_DIR)/statusline.sh
 	@cp ./claude/usage-refresh.sh $(CLAUDE_DIR)/usage-refresh.sh
 	@chmod +x $(CLAUDE_DIR)/statusline.sh $(CLAUDE_DIR)/usage-refresh.sh
 	@cp ./claude/commands/my-usage.md $(CLAUDE_DIR)/commands/my-usage.md
-	@for d in ./claude/skills/*; do cp -R "$$d" $(CLAUDE_DIR)/skills/; done
+	@for d in ./skills/*; do cp -R "$$d" $(CLAUDE_DIR)/skills/; done
 	@sh ./claude/patch-settings.sh $(CLAUDE_DIR)/settings.json
+
+# pi: the same standing preferences and skills, plus the extension behind the footer's
+# ticket and quota segments, /my-usage and the remember tool. Everything is a symlink into
+# this repo, so an edit in either place is the same edit and nothing here copies over a
+# machine-local file.
+#
+# ~/.pi/agent/AGENTS.md is the rules file under pi's conventional name: pi loads exactly one
+# context file per directory (AGENTS.override.md, then AGENTS.md, then CLAUDE.md) in every
+# project, trust or not, so it plays the role ~/.claude/rules/dotfiles.md plays for Claude.
+# Machine-local notes go in ~/.pi/agent/APPEND_SYSTEM.md, which pi loads alongside -- except
+# that a project's .pi/APPEND_SYSTEM.md replaces it for that project. An existing real
+# AGENTS.md stops the target rather than being replaced: it holds instructions by hand.
+#
+# The extension loads as ~/.pi/agent/extensions/dotfiles, a symlink to pi/extensions: pi
+# discovers <dir>/index.ts one level deep and follows symlinks. `/reload` picks up an edit.
+# Nothing else in ~/.pi/agent (settings.json, mcp.json, auth.json, herdr's extension) is
+# touched.
+install-pi:
+	@if [ -e "$(PI_DIR)/AGENTS.md" ] && [ ! -L "$(PI_DIR)/AGENTS.md" ]; then \
+		echo "$(PI_DIR)/AGENTS.md is a real file, not this repo's symlink."; \
+		echo "Move what should hold on every machine into rules/dotfiles.md and the rest into"; \
+		echo "$(PI_DIR)/APPEND_SYSTEM.md, remove the file, and rerun."; \
+		exit 1; \
+	fi
+	@mkdir -p "$(PI_DIR)/extensions" "$(PI_DIR)/skills"
+	@ln -sfn "$(CURDIR)/rules/dotfiles.md" "$(PI_DIR)/AGENTS.md"
+	@for d in ./skills/*; do ln -sfn "$(CURDIR)/skills/$$(basename "$$d")" "$(PI_DIR)/skills/$$(basename "$$d")"; done
+	@ln -sfn "$(CURDIR)/pi/extensions" "$(PI_DIR)/extensions/dotfiles"

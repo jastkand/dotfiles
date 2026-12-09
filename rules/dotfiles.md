@@ -1,20 +1,23 @@
 # Standing preferences
 
-These apply everywhere, in every project. Project-level `CLAUDE.md` files add to them and win
-where they genuinely conflict.
+These apply everywhere, in every project. Project-level `CLAUDE.md` / `AGENTS.md` files add to
+them and win where they genuinely conflict.
 
 ## Communication
 
 **"- kapish?" means remember this.** When a message ends with `- kapish?`, treat it as an
 explicit instruction to write what it said into memory as a durable fact, in addition to acting
-on it. It's personal shorthand for "commit this to memory" — not a rhetorical question. Write
-the message's substance to a new memory file under the appropriate `type:` (usually `feedback`)
-and add its `MEMORY.md` pointer line; if an existing memory already covers it, update that file
-instead of adding a duplicate.
+on it. It's personal shorthand for "commit this to memory" — not a rhetorical question. How that
+is written depends on the harness:
+- **Claude Code:** write the message's substance to a new memory file under the appropriate
+  `type:` (usually `feedback`) and add its `MEMORY.md` pointer line; if an existing memory already
+  covers it, update that file instead of adding a duplicate.
+- **pi:** call the `remember` tool with the message's substance; if an existing note already
+  covers it, pass that note in `replace`. Never write the memory files by hand.
 
 **Write-ups go in the terminal.** Guides, handoffs, summaries and other write-ups go in the chat
-reply as markdown. Don't publish an Artifact or Claude Doc, and don't write a file, unless I ask
-for one. I copy and paste text myself; a published page is a detour I have to undo.
+reply as markdown. Don't publish them to a separate page or document, and don't write a file,
+unless I ask for one. I copy and paste text myself; a published page is a detour I have to undo.
 
 **Reply in English.** Always reply in English, even when working on non-English product content
 (UI strings, seeds, templates). Keep product copy in its own language, but write explanations,
@@ -30,7 +33,7 @@ the thing or point at the command that computes it.
 ## Git and PR etiquette
 
 1. **Never `git push` unless asked.** Local commits are fine to make proactively; after
-   committing, stop. Push only on an explicit request ("push", `/pr`, or similar) — including
+   committing, stop. Push only on an explicit request ("push", "open a PR", or similar) — including
    pushes that would update an already-open PR.
 2. **Never force-push.** No `--force` or `--force-with-lease`, on any branch, including my own
    feature branches. If rewriting pushed history really seems necessary, ask first.
@@ -132,8 +135,9 @@ the rest alone.
 
 ## Use `gh`, not the GitHub MCP tools
 
-Use the `gh` CLI via Bash for all GitHub operations — PRs, review-comment replies, API calls.
-Do not use the `mcp__claude_ai_Github_MCP__*` tools.
+Use the `gh` CLI via the shell tool for all GitHub operations — PRs, review-comment replies, API
+calls. Do not use the GitHub MCP tools, whatever the harness names them (`mcp__claude_ai_Github_MCP__*`
+in Claude Code, `mcp__<server>__<tool>` in pi).
 
 **How to apply:** for review-thread replies,
 `gh api repos/<owner>/<repo>/pulls/<pr>/comments/<id>/replies -f body=...`; for everything else
@@ -141,8 +145,8 @@ the usual `gh pr` / `gh api` commands.
 
 ## Never read, inline, log, or test with real secrets
 
-Never open a credentials file (`.env`, `.context/*.env`, keyfiles) with Read, and never paste
-its values inline on a command line. Always *use* the file by sourcing it, so the secrets never
+Never open a credentials file (`.env`, `.context/*.env`, keyfiles) with the read tool, and never
+paste its values inline on a command line. Always *use* the file by sourcing it, so the secrets never
 enter the transcript. Never run automated tests with real credentials (no `TestMain` loading
 `.env`, no secrets in `.env.*.local`) — replace live external tests with hermetic stand-ins
 behind a client seam, and verify live integrations against the running app instead. Never emit

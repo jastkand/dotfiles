@@ -1,11 +1,13 @@
-# Optional ticket extension for claude/statusline.sh.
+# Optional ticket extension, read by claude/statusline.sh (Claude Code) and by the pi
+# footer (pi/extensions/statusline.ts) alike.
 #
 # Copy to one of these, whichever scope fits:
 #   <repo>/.claude/statusline.conf   per project — wins over the machine default
 #   ~/.claude/statusline.conf        machine-wide fallback
 #
 # With no such file anywhere, the statusline simply omits the ticket segment.
-# Parsed as KEY=VALUE, never sourced.
+# Parsed as KEY=VALUE, never sourced. CLAUDE_STATUSLINE_TICKET_PREFIX / _URL (or
+# PI_STATUSLINE_TICKET_PREFIX / _URL for pi) override both files.
 
 # Issue key prefix to look for in the session name and git branch, case-insensitively.
 # A branch like `feature/proj-1234-add-thing` renders as PROJ-1234.
