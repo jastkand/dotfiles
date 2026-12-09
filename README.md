@@ -4,8 +4,8 @@
 make bootstrap      # fresh machine: brew packages, then configs
 make                # configs only (vim + claude + pi + git + zsh + herdr)
 make install-claude
-make install-pi     # ~/.pi/agent: the same rules and skills, plus the footer/memory
-                    # extension -- all symlinks into this repo
+make install-pi     # ~/.pi/agent: the same rules and skills, plus the footer, memory
+                    # and /code-review extension -- all symlinks into this repo
 make install-git    # ~/.gitignore_global, plus an include.path entry so this repo's
                     # .gitconfig applies. ~/.gitconfig itself is never overwritten:
                     # identity, gpg and lfs settings are machine-local
@@ -152,7 +152,7 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
   go in `~/.pi/agent/APPEND_SYSTEM.md`, which pi loads alongside; note that a project's
   `.pi/APPEND_SYSTEM.md` *replaces* it for that project.
 - `skills/<name>` → `skills/<name>` for each vendored skill.
-- `extensions/dotfiles` → `pi/extensions/`, whose `index.ts` loads three things:
+- `extensions/dotfiles` → `pi/extensions/`, whose `index.ts` loads:
 
   - **Footer segments.** pi's built-in footer already shows the folder, branch, model and
     thinking level. The extension adds the ticket id (same `statusline.conf`, same lookup
@@ -169,6 +169,12 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
     (`feedback.md` by default; `replace` updates an existing note, `forget` deletes one), and
     every later session gets all notes injected into its system prompt as a `<memory>`
     section. `/memory` shows what is loaded. The files are plain Markdown, editable by hand.
+  - **`/code-review`** is Claude Code's built-in correctness review at its xhigh effort level,
+    the only level kept: `/code-review xhigh <branch>` (the level word is optional) reviews the
+    diff in the current session — ten finder angles, dedup, a gap sweep, at most 15 findings as
+    a numbered list, bugs before cleanups — with `--fix` to apply the findings and `--comment`
+    to post them to a GitHub PR through `gh`. The run gets the xhigh thinking level; the
+    session's own level returns once it settles.
 
   The plan key is resolved from pi's own credentials and goes straight into a request header;
   it is never read from a file or printed. `/reload` picks up an edit to any of the above.

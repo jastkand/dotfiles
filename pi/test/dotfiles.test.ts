@@ -1,14 +1,18 @@
 // Tests for the pure half of pi/extensions: conf parsing and ticket detection, the quota
-// parser and formatters, and the memory store. Run with `make test-pi`, or directly:
+// parser and formatters, the memory store, and /code-review. Run with `make test-pi`, or
+// directly:
 // bun test pi/test
 //
 // The cases mirror claude/statusline_test.sh where the two implementations must agree, and
 // run against a temp dir, so the real ~/.pi/agent is neither read nor written.
 
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import registerCodeReview from "../extensions/code-review.ts";
+import { buildReviewPrompt, parseReviewArgs } from "../extensions/code-review-prompt.ts";
 import {
   appendNote,
   buildMemorySection,
@@ -326,5 +330,72 @@ describe("memory store", () => {
     expect(buildMemorySection([])).toBeUndefined();
     expect(buildMemorySection([{ path: "x", content: " " }])).toBeUndefined();
     expect(listMemoryFiles(join(dir, "nowhere"))).toEqual([]);
+  });
+});
+
+// ---- code review ------------------------------------------------------------
+
+describe("code review", () => {
+  test("a leading level word is dropped, flags count anywhere, and the rest is the target", () => {
+    expect(parseReviewArgs("xhigh cache-and-status")).toEqual({ target: "cache-and-status", fix: false, comment: false });
+    expect(parseReviewArgs("HIGH `#42` fix the off-by-one --comment")).toEqual({ target: "42 fix the off-by-one", fix: false, comment: true });
+    expect(parseReviewArgs("  --fix ")).toEqual({ target: "", fix: true, comment: false });
+    // A level word that is not first and an unknown flag are target text, as in Claude Code.
+    expect(parseReviewArgs("branch max --post")).toEqual({ target: "branch max --post", fix: false, comment: false });
+  });
+
+  test("the prompt names the target first and adds one section per flag", () => {
+    const bare = buildReviewPrompt(parseReviewArgs("xhigh cache-and-status"));
+    expect(bare.startsWith("Review target: `cache-and-status`\n\n# Code review (xhigh effort)")).toBeTrue();
+    for (const part of ["## Phase 0 — Gather the diff", "### Angle E — wrapper/proxy correctness", "## Phase 3 — Sweep for gaps"]) {
+      expect(bare).toContain(part);
+    }
+    expect(bare).not.toMatch(/--fix|--comment/);
+
+    const flagged = buildReviewPrompt(parseReviewArgs("--comment --fix"));
+    expect(flagged.startsWith("# Code review")).toBeTrue();
+    expect(flagged.indexOf("## Posting to GitHub (--comment)")).toBeLessThan(flagged.indexOf("## Applying fixes (--fix)"));
+  });
+
+  test("the review runs at xhigh and the session's level returns once the run settles", async () => {
+    type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
+    let level: ThinkingLevel = "high";
+    let run: ((args: string, ctx: ExtensionCommandContext) => Promise<void>) | undefined;
+    const handlers = new Map<string, () => void>();
+    const sent: string[] = [];
+    const notices: string[] = [];
+    const pi = {
+      registerCommand: (name: string, command: { handler: typeof run }) => {
+        expect(name).toBe("code-review");
+        run = command.handler;
+      },
+      on: (event: string, handler: () => void) => handlers.set(event, handler),
+      getThinkingLevel: () => level,
+      setThinkingLevel: (next: ThinkingLevel) => {
+        level = next;
+      },
+      sendUserMessage: (text: string) => sent.push(text),
+    } as unknown as ExtensionAPI;
+    registerCodeReview(pi);
+
+    const context = (idle: boolean) => ({ isIdle: () => idle, ui: { notify: (message: string) => notices.push(message) } }) as unknown as ExtensionCommandContext;
+    await run!("xhigh feature/login", context(true));
+    expect(level).toBe("xhigh");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.startsWith("Review target: `feature/login`")).toBeTrue();
+    handlers.get("agent_settled")!();
+    expect(level).toBe("high");
+
+    // A level changed by hand during the review stays.
+    await run!("feature/login", context(true));
+    level = "max";
+    handlers.get("agent_settled")!();
+    expect(level).toBe("max");
+
+    // A busy agent gets no review, so its run keeps the session's level.
+    await run!("feature/login", context(false));
+    expect(sent).toHaveLength(2);
+    expect(level).toBe("max");
+    expect(notices).toHaveLength(1);
   });
 });
