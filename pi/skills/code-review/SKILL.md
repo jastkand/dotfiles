@@ -4,8 +4,8 @@ description: >
   Find correctness bugs in a diff, branch or pull request at xhigh effort, with ten
   finder angles, dedup and a gap sweep, and report them as a ranked numbered list;
   with --fix apply the findings, with --comment post them to a GitHub pull request.
-  This is what /code-review runs. Use when the user asks for /code-review, a code
-  review of a branch, or a bug hunt on a change. It changes nothing unless asked to.
+  Use when the user asks for a code review, a review of a branch or pull request,
+  or a bug hunt on a change. It changes nothing unless asked to.
 ---
 # Code review (xhigh effort)
 
@@ -22,7 +22,7 @@ The text after these instructions is the request: the arguments of a typed
 
     [xhigh] [--fix] [--comment] [<target>]
 
-- The effort word is optional and changes nothing: this review always runs at xhigh.
+- The effort word is optional: there is only the xhigh review.
 - `--fix`: after the findings, apply them to the working tree — see "Applying fixes".
 - `--comment`: after the findings, post them to a GitHub pull request — see
   "Posting to GitHub".

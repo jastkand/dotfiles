@@ -1,17 +1,16 @@
 // Tests for pi/extensions: conf parsing and ticket detection, the quota parser and
-// formatters, the memory store, /code-review, and the statusline against a stubbed pi
+// formatters, the memory store, and the statusline against a stubbed pi
 // (pi-tui mocked). Run with `make test-pi`, or directly:
 // bun test pi/test
 //
 // Everything runs against a temp dir and a fake HOME, so the real ~/.pi/agent and ~/.claude
 // are neither read nor written.
 
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import registerCodeReview, { skillBody } from "../extensions/code-review.ts";
 import type { QuotaSource } from "../extensions/quota-source.ts";
 import { createQuotaSource } from "../extensions/quota-source.ts";
 import {
@@ -399,81 +398,6 @@ describe("memory store", () => {
   });
 });
 
-// ---- code review -------------------------------------------------------------
-
-describe("code review", () => {
-  const skill = { name: "code-review", filePath: join(import.meta.dir, "../skills/code-review/SKILL.md") };
-  const instructions = skillBody(readFileSync(skill.filePath, "utf8")).trim();
-
-  /** A registered command against a stubbed pi, as if pi had loaded `skills`. */
-  function harness(skills: Array<{ name: string; filePath: string }>) {
-    const state = { level: "high" as ReturnType<ExtensionAPI["getThinkingLevel"]> };
-    const sent: string[] = [];
-    const notices: string[] = [];
-    const handlers = new Map<string, () => void>();
-    let run: ((args: string, ctx: ExtensionCommandContext) => Promise<void>) | undefined;
-    const pi = {
-      registerCommand: (name: string, command: { handler: typeof run }) => {
-        expect(name).toBe("code-review");
-        run = command.handler;
-      },
-      on: (event: string, handler: () => void) => void handlers.set(event, handler),
-      getThinkingLevel: () => state.level,
-      setThinkingLevel: (next: typeof state.level) => {
-        state.level = next;
-      },
-      sendUserMessage: (text: string) => void sent.push(text),
-    } as unknown as ExtensionAPI;
-    registerCodeReview(pi);
-    const context = (idle: boolean) =>
-      ({ isIdle: () => idle, getSystemPromptOptions: () => ({ skills }), ui: { notify: (message: string) => void notices.push(message) } }) as unknown as ExtensionCommandContext;
-    return { state, sent, notices, handlers, run: (args: string, idle = true) => run!(args, context(idle)) };
-  }
-
-  test("the prompt is the skill's instructions, frontmatter dropped, then the request", async () => {
-    expect(instructions.startsWith("# Code review (xhigh effort)")).toBeTrue();
-    expect(instructions).not.toContain("name: code-review");
-    for (const part of ["## The request", "## Phase 3 — Sweep for gaps", "Only with `--fix`", "Only with `--comment`"]) {
-      expect(instructions).toContain(part);
-    }
-
-    const h = harness([skill]);
-    await h.run("xhigh feature/login");
-    expect(h.sent).toEqual([`${instructions}\n\nxhigh feature/login`]);
-    await h.run("");
-    expect(h.sent[1]!.endsWith("\n\nxhigh")).toBeTrue();
-    expect(skillBody("no frontmatter here\n")).toBe("no frontmatter here\n");
-  });
-
-  test("the review runs at xhigh and the session's level returns once the run settles", async () => {
-    const h = harness([skill]);
-    await h.run("xhigh feature/login");
-    expect(h.state.level).toBe("xhigh");
-    expect(h.sent).toHaveLength(1);
-    h.handlers.get("agent_settled")!();
-    expect(h.state.level).toBe("high");
-
-    // A level changed by hand during the review stays.
-    await h.run("feature/login");
-    h.state.level = "max";
-    h.handlers.get("agent_settled")!();
-    expect(h.state.level).toBe("max");
-
-    // A busy agent gets no review, so its run keeps the session's level.
-    await h.run("feature/login", false);
-    expect(h.sent).toHaveLength(2);
-    expect(h.state.level).toBe("max");
-    expect(h.notices).toHaveLength(1);
-  });
-
-  test("without the skill installed nothing runs and the level is left alone", async () => {
-    const h = harness([]);
-    await h.run("xhigh feature/login");
-    expect(h.sent).toEqual([]);
-    expect(h.state.level).toBe("high");
-    expect(h.notices).toEqual(["The code-review skill is not installed; run make install-pi"]);
-  });
-});
 // ---- statusline -------------------------------------------------------------
 
 const CLEARED = "(cleared)";
