@@ -4,8 +4,8 @@
 make bootstrap      # fresh machine: brew packages, then configs
 make                # configs only (vim + claude + pi + git + zsh + herdr)
 make install-claude
-make install-pi     # ~/.pi/agent: the same rules and skills, plus the footer and memory
-                    # extension -- all symlinks into this repo
+make install-pi     # ~/.pi/agent: the same rules and skills, plus the footer, memory
+                    # and /code-review extension -- all symlinks into this repo
 make install-git    # ~/.gitignore_global, plus an include.path entry so this repo's
                     # .gitconfig applies. ~/.gitconfig itself is never overwritten:
                     # identity, gpg and lfs settings are machine-local
@@ -67,20 +67,7 @@ written by Claude as it works, and not managed by this repo.
 user-level skills so `/ponytail-audit` and `/ponytail-review` work in every project without
 the ponytail plugin. Both are report-only: ranked findings, no code changes.
 
-`pi/skills/` is the pi-only counterpart: a skill that must not reach Claude Code lives there,
-and only `make install-pi` symlinks it. It holds `code-review`, which would collide with
-Claude Code's built-in command of that name.
-
-`code-review` is that built-in review at its xhigh effort level, the only level kept, ported
-into a skill the model loads itself when asked in prose for a code review, a review of a branch
-or a bug hunt on a change; `/skill:code-review …` forces it. The request is
-`[xhigh] [--fix] [--comment] [<branch>|<pr#>|<path>]`: ten finder angles, dedup, a gap sweep,
-at most 15 findings as a numbered list, bugs before cleanups, then `--fix` to apply the
-findings or `--comment` to post them to a GitHub PR through `gh`. A skill cannot change the
-thinking level, so the review runs at the session's: `/thinking xhigh` first for the depth
-these instructions are written for.
-
-Each ponytail `SKILL.md` is a byte-for-byte copy of the same path under `skills/` in
+Each `SKILL.md` is a byte-for-byte copy of the same path under `skills/` in
 [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) at commit `ebd8654`
 (2026-11-22). Fix things upstream and re-vendor rather than patching here; to see what changed:
 
@@ -165,7 +152,7 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
   An existing real `AGENTS.md`, extension directory or skill directory stops the target
   instead of being replaced. Machine-local notes go in `~/.pi/agent/APPEND_SYSTEM.md`, which
   pi loads alongside; note that a project's `.pi/APPEND_SYSTEM.md` *replaces* it for that project.
-- `skills/<name>` and `pi/skills/<name>` → `skills/<name>` for each skill.
+- `skills/<name>` → `skills/<name>` for each vendored skill.
 - `extensions/dotfiles` → `pi/extensions/`, whose `index.ts` loads:
 
   - **Footer segments.** pi's built-in footer already shows the folder, branch, model and
@@ -183,6 +170,12 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
     (`feedback.md` by default; `replace` updates an existing note, `forget` deletes one), and
     every later session gets all notes injected into its system prompt as a `<memory>`
     section. `/memory` shows what is loaded. The files are plain Markdown, editable by hand.
+  - **`/code-review`** is Claude Code's built-in correctness review at its xhigh effort level,
+    the only level kept: `/code-review xhigh <branch>` (the level word is optional) reviews the
+    diff in the current session — ten finder angles, dedup, a gap sweep, at most 15 findings as
+    a numbered list, bugs before cleanups — with `--fix` to apply the findings and `--comment`
+    to post them to a GitHub PR through `gh`. The run gets the xhigh thinking level; the
+    session's own level returns once it settles.
   - **Session titles.** An unnamed session gets a title from its first real request, written
     by the session's model in a side call beside the agent, usually before the first run
     ends. A name set by hand always wins, before and during the call, and a `/name`

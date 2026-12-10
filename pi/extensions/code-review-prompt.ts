@@ -1,43 +1,45 @@
----
-name: code-review
-description: >
-  Find correctness bugs in a diff, branch or pull request at xhigh effort, with ten
-  finder angles, dedup and a gap sweep, and report them as a ranked numbered list;
-  with --fix apply the findings, with --comment post them to a GitHub pull request.
-  Use when the user asks for a code review, a review of a branch or pull request,
-  or a bug hunt on a change. It changes nothing unless asked to.
----
-# Code review (xhigh effort)
+// The /code-review prompt: Claude Code's built-in review at its xhigh effort level, the one
+// level kept here. A leading level word is still accepted, so the Claude Code habit of
+// `/code-review xhigh <branch>` keeps working. No pi imports, so `make test-pi` covers it.
 
-`xhigh effort → 10 inline angles → dedup (no verify) → sweep → ≤15 findings`
+const LEVEL = /^(?:low|medium|high|xhigh|max)$/i;
+const FLAGS = ["comment", "fix"] as const;
+
+export interface ReviewArgs {
+  /** Branch, PR, path or free-text instructions; empty reviews the current diff. */
+  target: string;
+  fix: boolean;
+  comment: boolean;
+}
+
+export function parseReviewArgs(args: string): ReviewArgs {
+  let rest = args.trim();
+  const flags = new Set<string>();
+  for (const flag of FLAGS) {
+    const without = rest.replace(new RegExp(`(?:^|\\s)--${flag}(?=\\s|$)`, "g"), "");
+    if (without !== rest) flags.add(flag);
+    rest = without.trim();
+  }
+  const words = rest.split(/\s+/).filter(Boolean);
+  if (LEVEL.test(words[0] ?? "")) words.shift();
+  const [first = "", ...more] = words;
+  const target = [first.replaceAll("`", "").replace(/^#/, ""), ...more].filter(Boolean).join(" ");
+  return { target, fix: flags.has("fix"), comment: flags.has("comment") };
+}
+
+const RECIPE = `# Code review (xhigh effort)
+
+\`xhigh effort → 10 inline angles → dedup (no verify) → sweep → ≤15 findings\`
 
 You are reviewing for **recall** at extra-high effort: catch every real bug. At
 this level, catching real bugs matters more than avoiding false positives — a
 missed bug ships. Err on the side of surfacing.
 
-## The request
-
-The text after these instructions is the request: the arguments of a typed
-`/skill:code-review`, or the user's message. It follows
-
-    [xhigh] [--fix] [--comment] [<target>]
-
-- The effort word is optional: there is only the xhigh review.
-- `--fix`: after the findings, apply them to the working tree — see "Applying fixes".
-- `--comment`: after the findings, post them to a GitHub pull request — see
-  "Posting to GitHub".
-- Both flags count wherever they appear in the request.
-- Everything else is the review target: a branch name (review what it adds over `main`), a
-  pull request number, a file path, or free-text instructions such as "report, but don't fix
-  anything". No target means the current diff.
-
-With neither flag this is a report only: change nothing.
-
 ## Phase 0 — Gather the diff
 
-Run `git diff @{upstream}...HEAD` (or `git diff main...HEAD` / `git diff HEAD~1`
+Run \`git diff @{upstream}...HEAD\` (or \`git diff main...HEAD\` / \`git diff HEAD~1\`
 if there's no upstream) to get the unified diff under review. If there are
-uncommitted changes, or the range diff is empty, also run `git diff HEAD` and
+uncommitted changes, or the range diff is empty, also run \`git diff HEAD\` and
 include the working-tree changes in scope — the review often runs before the
 commit. If a PR number, branch name, or file path was passed as an argument,
 review that target instead. Treat this diff as the review scope.
@@ -55,7 +57,7 @@ Read every hunk in the diff, line by line. Then read the enclosing function for
 each hunk — bugs in unchanged lines of a touched function are in scope (the PR
 re-exposes or fails to fix them). For every line ask: what input, state, timing,
 or platform makes this line wrong? Look for inverted/wrong conditions,
-off-by-one, null/undefined deref, missing `await`, falsy-zero checks,
+off-by-one, null/undefined deref, missing \`await\`, falsy-zero checks,
 wrong-variable copy-paste, error swallowed in catch, unescaped regex metachars.
 
 ### Angle B — removed-behavior auditor
@@ -75,7 +77,7 @@ does a parallel change in the same PR make a call unsafe?
 ### Angle D — language-pitfall specialist
 
 Scan for the classic pitfalls of the diff's language/framework — for example:
-JS falsy-zero, `==` coercion, closure-captured loop var; Python mutable default
+JS falsy-zero, \`==\` coercion, closure-captured loop var; Python mutable default
 args, late-binding closures; Go nil-map write, range-var capture; SQL injection;
 timezone/DST drift; float equality. Flag any instance the diff introduces.
 
@@ -84,8 +86,8 @@ timezone/DST drift; float equality. Flag any instance the diff introduces.
 When the PR adds or modifies a type that wraps another (cache, proxy, decorator,
 adapter): check that every method routes to the wrapped instance and not back
 through a registry/session/global — e.g. a caching provider holding a
-`delegate` field that resolves IDs via `session.get(...)` instead of
-`delegate.get(...)` will re-enter the cache or recurse. Also check that the
+\`delegate\` field that resolves IDs via \`session.get(...)\` instead of
+\`delegate.get(...)\` will re-enter the cache or recurse. Also check that the
 wrapper forwards all the methods the callers actually use.
 
 ### Reuse
@@ -133,7 +135,7 @@ inferences. In the finding, name the file and quote the rule so the report
 can cite it. If none applies, return nothing for this angle.
 
 Cleanup, altitude, and conventions candidates use the same
-`file`/`line`/`summary` shape; in `failure_scenario`, state the concrete
+\`file\`/\`line\`/\`summary\` shape; in \`failure_scenario\`, state the concrete
 cost (what is duplicated, wasted, harder to maintain, or which rule file
 is broken) instead of a crash. Correctness bugs always outrank cleanup,
 altitude, and conventions findings when the output cap forces a cut.
@@ -148,7 +150,7 @@ Take one more pass (same context — no subagent) as a fresh reviewer who has th
 the diff and enclosing functions looking ONLY for defects not already listed.
 Do not re-derive or re-confirm anything already there — the job is gaps. Focus
 on what the first pass tends to miss: moved/extracted code that dropped a guard
-or anchor; second-tier footguns (dataclass default evaluated once, `hash()`
+or anchor; second-tier footguns (dataclass default evaluated once, \`hash()\`
 non-determinism, lock-scope shrink, predicate methods with side effects);
 setup/teardown asymmetry in tests; config defaults flipped.
 
@@ -162,28 +164,34 @@ Target **at least 7 findings**. If fewer genuine findings exist, emit what you h
 Report **at most 15 findings**, most-severe first, as a numbered list. Each
 finding is two lines:
 
-N. `path/to/file.ext:123` — one-sentence statement of the bug
+N. \`path/to/file.ext:123\` — one-sentence statement of the bug
    Fails when: concrete inputs/state → wrong output/crash
 
 If more than 15 survive, keep the 15 most severe. If nothing survives, output
-exactly `(none)`.
+exactly \`(none)\`.`;
 
-## Applying fixes
+const POST_TO_GITHUB = `## Posting to GitHub (--comment)
 
-Only with `--fix`. After producing the findings list, apply the
+The \`--comment\` flag was passed. After producing the findings list, if the
+review target is a GitHub PR, post each finding as an inline PR comment with
+\`gh api repos/{owner}/{repo}/pulls/{pr}/comments\` (one call per finding;
+include a suggestion block only when it fully fixes the issue). If \`gh\` is
+not available or not authenticated, print the findings instead. If the target
+is not a PR, print the findings to the terminal and note that \`--comment\` was
+ignored.`;
+
+const APPLY_FIXES = `## Applying fixes (--fix)
+
+The \`--fix\` flag was passed. After producing the findings list, apply the
 findings to the working tree instead of stopping at the report: fix each one
 directly — correctness bugs and reuse/simplification/efficiency cleanups alike.
 Skip any finding whose fix would change intended behavior, require changes well
 outside the reviewed diff, or that you judge to be a false positive — note the
 skip rather than arguing with it. Finish with a brief summary of what was fixed
-and what was skipped.
+and what was skipped.`;
 
-## Posting to GitHub
-
-Only with `--comment`. After producing the findings list, if the
-review target is a GitHub pull request, post each finding as an inline PR comment with
-`gh api repos/{owner}/{repo}/pulls/{pr}/comments` (one call per finding;
-include a suggestion block only when it fully fixes the issue). If `gh` is
-not available or not authenticated, print the findings instead. If the target
-is not a PR, print the findings to the terminal and note that `--comment` was
-ignored.
+export function buildReviewPrompt({ target, fix, comment }: ReviewArgs): string {
+  return [target && `Review target: \`${target}\``, RECIPE, comment && POST_TO_GITHUB, fix && APPLY_FIXES]
+    .filter(Boolean)
+    .join("\n\n");
+}
