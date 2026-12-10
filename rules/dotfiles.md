@@ -50,9 +50,8 @@ the thing or point at the command that computes it.
    non-obvious decision genuinely needs recording or the repo's human commits consistently use
    bodies. Ignore long multi-paragraph "essay" commits in `git log` — those are AI drift, not
    the house style.
-7. **Fast-forward a merge when it can be one.** A branch that still sits on top of `main`
-   merges with `git merge --ff-only <branch>`; a merge commit (`--no-ff`) is only for a branch
-   that `main` has moved away from.
+7. **Merge with a plain `git merge`.** Never pass `--no-ff`: Git's default fast-forwards
+   when it can and makes a merge commit when it can't.
 
 **Why:** I review work locally before it reaches the remote, watch CI myself, and will bring
 failures back if I want them fixed. Unprompted pushes update PRs prematurely, rewrites destroy
