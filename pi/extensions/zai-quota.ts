@@ -1,7 +1,6 @@
 // GLM Coding Plan quota, from the undocumented endpoint behind Z.ai's Usage Statistics
 // page: GET https://<api host>/api/monitor/usage/quota/limit, bearer-authenticated with the
-// plan's key. Same endpoint and same window mapping as claude/usage-refresh.sh, so both
-// statuslines read the same numbers.
+// plan's key.
 
 export interface QuotaWindow {
   label: string;
@@ -67,7 +66,7 @@ export function parseQuota(limits: unknown, nowMs: number): Omit<Quota, "fetched
   return quota;
 }
 
-/** "4h12m", or "12m" with a floor of one minute, as statusline.sh renders it. */
+/** "4h12m", or "12m" with a floor of one minute. */
 export function formatCountdown(secondsLeft: number): string {
   if (secondsLeft >= 3600) return `${Math.floor(secondsLeft / 3600)}h${Math.floor((secondsLeft % 3600) / 60)}m`;
   return `${Math.max(1, Math.floor(secondsLeft / 60))}m`;
@@ -83,7 +82,7 @@ export function formatLongCountdown(secondsLeft: number): string {
   return `${minutes}m`;
 }
 
-/** One segment per window: `S:<pct>% (<countdown>)` for the session window, then `<label>:<pct>%` per longer one, as statusline.sh renders them. The countdown is derived at render time so it keeps ticking between fetches. */
+/** One segment per window: `S:<pct>% (<countdown>)` for the session window, then `<label>:<pct>%` per longer one. The countdown is derived at render time so it keeps ticking between fetches. */
 export function formatQuota(quota: Quota, nowSec: number, color: (pct: number, text: string) => string): string[] {
   const segment = (label: string, window: QuotaWindow) => `${color(window.pct, `${label}:${window.pct}%`)}`;
   const session = quota.session;

@@ -1,5 +1,5 @@
-// Ticket detection for the pi footer. Same config files, same lookup order and same
-// detection rules as claude/statusline.sh, so one statusline.conf serves both harnesses:
+// Ticket detection for the pi footer. It reads the statusline.conf Claude Code's statusline
+// uses too, so one file serves both harnesses. Lookup order:
 //   1. PI_STATUSLINE_TICKET_PREFIX / PI_STATUSLINE_TICKET_URL (CLAUDE_STATUSLINE_* as fallback)
 //   2. <git repo root>/.claude/statusline.conf   (or <cwd>/.claude/... outside a repo)
 //   3. <main checkout>/.claude/statusline.conf   (only differs inside a linked worktree)
