@@ -1,14 +1,14 @@
-// Tests for the pure half of pi/extensions: conf parsing and ticket detection, the quota
-// parser and formatters, the memory store, /code-review, and the statusline's shutdown
-// guard (pi-tui mocked). Run with `make test-pi`, or directly:
+// Tests for pi/extensions: conf parsing and ticket detection, the quota parser and
+// formatters, the memory store, /code-review, and the statusline against a stubbed pi
+// (pi-tui mocked). Run with `make test-pi`, or directly:
 // bun test pi/test
 //
-// The cases mirror claude/statusline_test.sh where the two implementations must agree, and
-// run against a temp dir, so the real ~/.pi/agent is neither read nor written.
+// Everything runs against a temp dir and a fake HOME, so the real ~/.pi/agent and ~/.claude
+// are neither read nor written.
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import registerCodeReview from "../extensions/code-review.ts";
@@ -418,61 +418,186 @@ describe("code review", () => {
 
 // ---- statusline -------------------------------------------------------------
 
-describe("statusline", () => {
-  test("a render still awaiting when the session shuts down is dropped; other failures still surface", async () => {
-    mock.module("@earendil-works/pi-tui", () => ({ hyperlink: (text: string) => text }));
-    const { default: registerStatusline } = await import("../extensions/statusline.ts");
-    let stale = false;
-    const statuses: Array<string | undefined> = [];
-    // Like pi's ctx, every property throws once the runtime the ctx belongs to is retired.
-    const ctx = {
-      get hasUI() {
-        if (stale) throw new Error("stale ctx");
-        return true;
-      },
-      get cwd() {
-        if (stale) throw new Error("stale ctx");
-        return "/repo";
-      },
-      get ui() {
-        if (stale) throw new Error("stale ctx");
-        return { setStatus: (_key: string, text: string | undefined) => statuses.push(text), theme: { fg: (_color: string, text: string) => text } };
-      },
-    };
-    const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<void>>();
-    const pi = {
-      on: (event: string, handler: (event: unknown, ctx: unknown) => Promise<void>) => handlers.set(event, handler),
-      exec: async () => ({ code: 1, stdout: "" }),
-      getSessionName: () => undefined,
-    } as unknown as ExtensionAPI;
-    const quotaSource: QuotaSource = { get: () => new Promise(() => {}) };
-    // Each render gets its own pending quota request, steered through resolve and reject.
-    const start = () => {
-      let resolve!: (quota: Quota | undefined) => void;
-      let reject!: (error: Error) => void;
-      const pending = new Promise<Quota | undefined>((res, rej) => {
+const CLEARED = "(cleared)";
+
+/** A quota request a test resolves or rejects by hand, so a render can be held at its await. */
+interface Deferred {
+  promise: Promise<Quota | undefined>;
+  resolve: (quota: Quota | undefined) => void;
+  reject: (error: Error) => void;
+}
+
+/**
+ * The statusline on a stubbed pi, under a fake HOME so the real conf files are not read.
+ * Each render takes the next queued quota request. Like pi's ctx, every property of `ctx`
+ * throws once `stale` is set.
+ */
+async function statusline(home: string, git: (args: string[]) => string | undefined) {
+  mock.module("@earendil-works/pi-tui", () => ({ hyperlink: (text: string) => text }));
+  const { default: registerStatusline } = await import("../extensions/statusline.ts");
+  const envKeys = ["HOME", "PI_STATUSLINE_TICKET_PREFIX", "PI_STATUSLINE_TICKET_URL", "CLAUDE_STATUSLINE_TICKET_PREFIX", "CLAUDE_STATUSLINE_TICKET_URL"];
+  const saved = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  process.env.HOME = home;
+  for (const key of envKeys.slice(1)) delete process.env[key];
+  const timers = { setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval };
+
+  const h = {
+    statuses: [] as string[],
+    notices: [] as string[],
+    handlers: new Map<string, (event: unknown, ctx: unknown) => unknown>(),
+    pending: [] as Deferred[],
+    stale: false,
+    cleared: 0,
+    tick: () => {},
+    ctx: {} as unknown,
+    defer: (): Deferred => {
+      let resolve!: Deferred["resolve"];
+      let reject!: Deferred["reject"];
+      const promise = new Promise<Quota | undefined>((res, rej) => {
         resolve = res;
         reject = rej;
       });
-      quotaSource.get = () => pending;
-      registerStatusline(pi, quotaSource);
-      return { render: handlers.get("agent_settled")!({ type: "agent_settled" }, ctx), resolve, reject };
-    };
+      const deferred = { promise, resolve, reject };
+      h.pending.push(deferred);
+      return deferred;
+    },
+    restore: (): void => {
+      for (const key of envKeys) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+      globalThis.setInterval = timers.setInterval;
+      globalThis.clearInterval = timers.clearInterval;
+    },
+  };
+  const guard = <T>(value: T): T => {
+    if (h.stale) throw new Error("stale ctx");
+    return value;
+  };
+  h.ctx = {
+    mode: "tui",
+    get hasUI() {
+      return guard(true);
+    },
+    get cwd() {
+      return guard("/repo");
+    },
+    get ui() {
+      return guard({
+        setStatus: (_key: string, text: string | undefined) => void h.statuses.push(text ?? CLEARED),
+        notify: (message: string) => void h.notices.push(message),
+        theme: { fg: (_color: string, text: string) => text },
+      });
+    },
+  };
+  globalThis.setInterval = ((fn: () => void) => {
+    h.tick = fn;
+    return { unref() {} } as unknown as ReturnType<typeof setInterval>;
+  }) as unknown as typeof setInterval;
+  globalThis.clearInterval = (() => {
+    h.cleared++;
+  }) as unknown as typeof clearInterval;
 
-    const ok = start();
-    ok.resolve(undefined);
-    await ok.render;
-    expect(statuses).toEqual([undefined]);
+  const pi = {
+    on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => void h.handlers.set(event, handler),
+    exec: async (_command: string, args: string[]) => {
+      const out = git(args);
+      return out === undefined ? { code: 1, stdout: "" } : { code: 0, stdout: out };
+    },
+    getSessionName: () => undefined,
+  } as unknown as ExtensionAPI;
+  const quotaSource: QuotaSource = { get: () => h.pending.shift()?.promise ?? Promise.resolve(undefined) };
+  registerStatusline(pi, quotaSource);
+  return h;
+}
 
-    const failing = start();
-    failing.reject(new Error("quota source broke"));
-    await expect(failing.render).rejects.toThrow("quota source broke");
+/** Lets fire-and-forget renders run to the end of their awaits. */
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+};
 
-    const interrupted = start();
-    await handlers.get("session_shutdown")!({ type: "session_shutdown" }, {});
-    stale = true;
-    interrupted.reject(new Error("stale ctx"));
-    await expect(interrupted.render).resolves.toBeUndefined();
-    expect(statuses).toEqual([undefined]);
+describe("statusline", () => {
+  test("session_start does not wait for the first render, which reads the conf chain through a worktree's main checkout", async () => {
+    const home = tempDir();
+    const main = tempDir();
+    const worktree = tempDir();
+    for (const dir of [home, main]) mkdirSync(join(dir, ".claude"));
+    writeFileSync(join(home, ".claude", "statusline.conf"), "TICKET_PREFIX=NOPE\n");
+    writeFileSync(join(main, ".claude", "statusline.conf"), "TICKET_PREFIX=PROJ\nTICKET_URL=https://tracker.example/{ticket}\n");
+    const branch = "feature/proj-1234-add-thing";
+
+    const outside = await statusline(home, (args) => (args.includes("--show-current") ? branch : undefined));
+    const plain = outside.defer();
+    outside.handlers.get("session_start")!({ type: "session_start" }, outside.ctx);
+    plain.resolve(undefined);
+    await flush();
+    expect(outside.statuses).toEqual([CLEARED]);
+    outside.restore();
+
+    const inside = await statusline(home, (args) =>
+      args.includes("--show-current") ? branch : args.includes("--show-toplevel") ? `${worktree}\n${main}/.git\n` : undefined,
+    );
+    try {
+      const quota = inside.defer();
+      const start = inside.handlers.get("session_start")!({ type: "session_start" }, inside.ctx);
+      // The quota request is still pending here, so a handler that awaited the render would lose this race.
+      await Promise.race([start, new Promise((_, reject) => setTimeout(() => reject(new Error("session_start waited for the render")), 500))]);
+      expect(inside.statuses).toEqual([]);
+      quota.resolve(undefined);
+      await flush();
+      expect(inside.statuses).toEqual(["PROJ-1234"]);
+    } finally {
+      inside.restore();
+    }
+  });
+
+  test("a failing render is reported once and never rejects, from the timer too; shutdown silences it", async () => {
+    const h = await statusline(tempDir(), () => undefined);
+    try {
+      const first = h.defer();
+      h.handlers.get("session_start")!({ type: "session_start" }, h.ctx);
+      first.resolve(undefined);
+      await flush();
+      expect(h.statuses).toEqual([CLEARED]);
+
+      const triggers = [() => void h.handlers.get("turn_start")!({ type: "turn_start" }, h.ctx), h.tick];
+      for (const trigger of triggers) {
+        const failing = h.defer();
+        trigger();
+        // Reject only once the render is waiting on the request: an earlier rejection has no subscriber yet.
+        await flush();
+        failing.reject(new Error("git broke"));
+        await flush();
+      }
+      expect(h.notices).toEqual(["Footer update failed: git broke"]);
+      expect(h.statuses).toEqual([CLEARED]);
+
+      const recovered = h.defer();
+      h.handlers.get("agent_settled")!({ type: "agent_settled" }, h.ctx);
+      recovered.resolve(undefined);
+      await flush();
+      expect(h.statuses).toEqual([CLEARED, CLEARED]);
+
+      const again = h.defer();
+      h.tick();
+      await flush();
+      again.reject(new Error("git broke"));
+      await flush();
+      expect(h.notices).toHaveLength(2);
+      expect(h.statuses).toHaveLength(2);
+
+      const late = h.defer();
+      h.handlers.get("agent_settled")!({ type: "agent_settled" }, h.ctx);
+      await flush();
+      await h.handlers.get("session_shutdown")!({ type: "session_shutdown" }, {});
+      expect(h.cleared).toBe(1);
+      h.stale = true;
+      late.reject(new Error("stale ctx"));
+      await flush();
+      expect(h.notices).toHaveLength(2);
+      expect(h.statuses).toHaveLength(2);
+    } finally {
+      h.restore();
+    }
   });
 });
