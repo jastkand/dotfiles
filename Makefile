@@ -1,6 +1,6 @@
 CLAUDE_DIR ?= $(HOME)/.claude
 PI_DIR ?= $(HOME)/.pi/agent
-PI_SKILL_LINKS = $(addprefix $(PI_DIR)/skills/,$(notdir $(wildcard ./skills/*)))
+PI_SKILL_LINKS = $(addprefix $(PI_DIR)/skills/,$(notdir $(wildcard ./skills/* ./pi/skills/*)))
 
 # Without this a bare `make` would run whatever target happens to come first, which is
 # bootstrap -- and bootstrap reaches for brew. Plain `make` stays the harmless one: it
@@ -161,6 +161,10 @@ install-claude:
 # discovers <dir>/index.ts one level deep and follows symlinks. `/reload` picks up an edit.
 # Nothing else in ~/.pi/agent (settings.json, mcp.json, auth.json, herdr's extension) is
 # touched.
+#
+# skills/ is copied into Claude Code as well, so a skill that must stay pi-only lives in
+# pi/skills/: code-review, which would collide with Claude Code's built-in command of that
+# name.
 install-pi:
 	@if [ -e "$(PI_DIR)/AGENTS.md" ] && [ ! -L "$(PI_DIR)/AGENTS.md" ]; then \
 		echo "$(PI_DIR)/AGENTS.md is a real file, not this repo's symlink."; \
@@ -176,5 +180,8 @@ install-pi:
 	done
 	@mkdir -p "$(PI_DIR)/extensions" "$(PI_DIR)/skills"
 	@ln -sfn "$(CURDIR)/rules/dotfiles.md" "$(PI_DIR)/AGENTS.md"
-	@for d in ./skills/*; do ln -sfn "$(CURDIR)/skills/$$(basename "$$d")" "$(PI_DIR)/skills/$$(basename "$$d")"; done
+	@for d in ./skills/* ./pi/skills/*; do \
+		[ -d "$$d" ] || continue; \
+		ln -sfn "$(CURDIR)/$${d#./}" "$(PI_DIR)/skills/$$(basename "$$d")"; \
+	done
 	@ln -sfn "$(CURDIR)/pi/extensions" "$(PI_DIR)/extensions/dotfiles"

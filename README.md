@@ -67,6 +67,10 @@ written by Claude as it works, and not managed by this repo.
 user-level skills so `/ponytail-audit` and `/ponytail-review` work in every project without
 the ponytail plugin. Both are report-only: ranked findings, no code changes.
 
+`pi/skills/` is the pi-only counterpart: a skill that must not reach Claude Code lives there,
+and only `make install-pi` symlinks it. It holds `code-review`, which would collide with
+Claude Code's built-in command of that name.
+
 Each `SKILL.md` is a byte-for-byte copy of the same path under `skills/` in
 [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) at commit `ebd8654`
 (2026-11-22). Fix things upstream and re-vendor rather than patching here; to see what changed:
@@ -151,7 +155,7 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
   An existing real `AGENTS.md`, extension directory or skill directory stops the target
   instead of being replaced. Machine-local notes go in `~/.pi/agent/APPEND_SYSTEM.md`, which
   pi loads alongside; note that a project's `.pi/APPEND_SYSTEM.md` *replaces* it for that project.
-- `skills/<name>` → `skills/<name>` for each vendored skill.
+- `skills/<name>` and `pi/skills/<name>` → `skills/<name>` for each skill.
 - `extensions/dotfiles` → `pi/extensions/`, whose `index.ts` loads:
 
   - **Footer segments.** pi's built-in footer already shows the folder, branch, model and
@@ -170,11 +174,13 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
     every later session gets all notes injected into its system prompt as a `<memory>`
     section. `/memory` shows what is loaded. The files are plain Markdown, editable by hand.
   - **`/code-review`** is Claude Code's built-in correctness review at its xhigh effort level,
-    the only level kept: `/code-review xhigh <branch>` (the level word is optional) reviews the
-    diff in the current session — ten finder angles, dedup, a gap sweep, at most 15 findings as
-    a numbered list, bugs before cleanups — with `--fix` to apply the findings and `--comment`
-    to post them to a GitHub PR through `gh`. The run gets the xhigh thinking level; the
-    session's own level returns once it settles.
+    the only level kept, shipped as the skill `pi/skills/code-review/SKILL.md` so the model can
+    load it itself when asked in prose (`/skill:code-review …` works too). The request is
+    `[xhigh] [--fix] [--comment] [<branch>|<pr#>|<path>]`: ten finder angles, dedup, a gap
+    sweep, at most 15 findings as a numbered list, bugs before cleanups, then `--fix` to apply
+    the findings or `--comment` to post them to a GitHub PR through `gh`. The typed command
+    runs the same instructions with the thinking level raised to xhigh and puts the session's
+    level back once the run settles; the skill on its own runs at the session's level.
 
   The plan key is resolved from pi's own credentials and goes straight into a request header;
   it is never read from a file or printed. `/reload` picks up an edit to any of the above.
