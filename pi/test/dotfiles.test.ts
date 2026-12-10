@@ -300,9 +300,15 @@ describe("memory store", () => {
     expect(content.split("\n")).toHaveLength(5);
     expect(content).toContain("(2026-12-10) Never amend");
     expect(content).toContain("(2026-12-11) Reply in English");
+
+    // A file edited by hand need not end with a newline.
+    const handEdited = join(tempDir(), "hand.md");
+    writeFileSync(handEdited, "# hand\n\n- (2026-12-10) Written by hand");
+    appendNote(handEdited, "Added later", now);
+    expect(readFileSync(handEdited, "utf8")).toBe(`# hand\n\n- (2026-12-10) Written by hand\n${formatNote("Added later", now)}\n`);
   });
 
-  test("replace and forget act on the first line containing the needle, and refuse to guess", () => {
+  test("replace and forget act on the first note containing the needle, never on the heading, and refuse to guess", () => {
     const path = join(tempDir(), "feedback.md");
     appendNote(path, "Never amend", now);
     appendNote(path, "Short subjects", now);
@@ -315,6 +321,15 @@ describe("memory store", () => {
     expect(readFileSync(path, "utf8")).toBe(`# feedback\n\n${formatNote("Never amend or force-push", new Date(2026, 11, 12))}\n`);
     expect(() => forgetNote(path, "subjects")).toThrow(/no note/);
     expect(() => forgetNote(join(tempDir(), "missing.md"), "x")).toThrow(/does not exist yet/);
+
+    // A needle that appears in the topic heading edits or deletes the note, or nothing.
+    const titled = join(tempDir(), "tatr.md");
+    writeFileSync(titled, "# tatr\n\n- (2026-12-10) The tatr skill has a single source.\n");
+    forgetNote(titled, "tatr");
+    expect(readFileSync(titled, "utf8")).toBe("# tatr\n");
+    expect(() => forgetNote(titled, "tatr")).toThrow(/no note in tatr.md contains "tatr"/);
+    expect(() => replaceNote(titled, "tatr", "Still one source.")).toThrow(/no note in tatr.md/);
+    expect(readFileSync(titled, "utf8")).toBe("# tatr\n");
   });
 
   test("listing is sorted and the injected section joins every non-empty file", () => {

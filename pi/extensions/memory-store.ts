@@ -48,13 +48,14 @@ export function appendNote(path: string, text: string, now: Date = new Date()): 
     write(path, [`# ${basename(path, ".md")}`, "", formatNote(text, now)]);
     return;
   }
-  appendFileSync(path, `${formatNote(text, now)}\n`);
+  const separator = existing.endsWith("\n") ? "" : "\n";
+  appendFileSync(path, `${separator}${formatNote(text, now)}\n`);
 }
 
-/** Replace the first note line containing `needle` with a fresh dated note. Throws when no note matches, so a typo cannot silently add a duplicate. */
+/** Replace the first note containing `needle` with a fresh dated note. Only `- ` note lines are candidates, never the heading. Throws when no note matches, so a typo cannot silently add a duplicate. */
 export function replaceNote(path: string, needle: string, text: string, now: Date = new Date()): void {
   const lines = readNoteLines(path);
-  const index = lines.findIndex((line) => line.includes(needle));
+  const index = lines.findIndex((line) => isNote(line) && line.includes(needle));
   if (index === -1) throw new Error(`no note in ${basename(path)} contains ${JSON.stringify(needle)}`);
   lines[index] = formatNote(text, now);
   write(path, lines);
@@ -63,10 +64,14 @@ export function replaceNote(path: string, needle: string, text: string, now: Dat
 /** Delete the first note line containing `needle`. Throws when no note matches. */
 export function forgetNote(path: string, needle: string): void {
   const lines = readNoteLines(path);
-  const index = lines.findIndex((line) => line.includes(needle));
+  const index = lines.findIndex((line) => isNote(line) && line.includes(needle));
   if (index === -1) throw new Error(`no note in ${basename(path)} contains ${JSON.stringify(needle)}`);
   lines.splice(index, 1);
   write(path, lines);
+}
+
+function isNote(line: string): boolean {
+  return line.startsWith("- ");
 }
 
 function readNoteLines(path: string): string[] {
