@@ -148,9 +148,9 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
 - `AGENTS.md` → `rules/dotfiles.md`. pi loads exactly one context file per directory —
   `AGENTS.override.md`, then `AGENTS.md`, then `CLAUDE.md` — from the agent directory in every
   project, trust or not, so this is the user-level rules file under pi's conventional name.
-  An existing real `AGENTS.md` stops the target instead of being replaced. Machine-local notes
-  go in `~/.pi/agent/APPEND_SYSTEM.md`, which pi loads alongside; note that a project's
-  `.pi/APPEND_SYSTEM.md` *replaces* it for that project.
+  An existing real `AGENTS.md`, extension directory or skill directory stops the target
+  instead of being replaced. Machine-local notes go in `~/.pi/agent/APPEND_SYSTEM.md`, which
+  pi loads alongside; note that a project's `.pi/APPEND_SYSTEM.md` *replaces* it for that project.
 - `skills/<name>` → `skills/<name>` for each vendored skill.
 - `extensions/dotfiles` → `pi/extensions/`, whose `index.ts` loads:
 

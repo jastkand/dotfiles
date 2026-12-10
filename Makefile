@@ -1,5 +1,6 @@
 CLAUDE_DIR ?= $(HOME)/.claude
 PI_DIR ?= $(HOME)/.pi/agent
+PI_SKILL_LINKS = $(addprefix $(PI_DIR)/skills/,$(notdir $(wildcard ./skills/*)))
 
 # Without this a bare `make` would run whatever target happens to come first, which is
 # bootstrap -- and bootstrap reaches for brew. Plain `make` stays the harmless one: it
@@ -20,8 +21,8 @@ test: test-claude test-pi
 test-claude:
 	@sh ./claude/statusline_test.sh
 
-# The pure half of the pi extension: conf parsing and ticket detection, the quota parser
-# and formatters, and the memory store. bun is what pi itself runs on here.
+# The pi extension's tests: the pure modules, and the footer and the commands against a
+# stubbed pi. bun is what pi itself runs on here.
 test-pi:
 	@command -v bun >/dev/null 2>&1 || { echo "test-pi: bun is required (https://bun.sh)"; exit 2; }
 	@bun test ./pi/test
@@ -152,6 +153,10 @@ install-claude:
 # that a project's .pi/APPEND_SYSTEM.md replaces it for that project. An existing real
 # AGENTS.md stops the target rather than being replaced: it holds instructions by hand.
 #
+# ln -sfn cannot replace a real file or directory where a link goes: it exits 0 and, for a
+# directory, nests the link inside it, so pi would go on loading the old copy. Those are
+# refused as well, before anything is touched.
+#
 # The extension loads as ~/.pi/agent/extensions/dotfiles, a symlink to pi/extensions: pi
 # discovers <dir>/index.ts one level deep and follows symlinks. `/reload` picks up an edit.
 # Nothing else in ~/.pi/agent (settings.json, mcp.json, auth.json, herdr's extension) is
@@ -163,6 +168,12 @@ install-pi:
 		echo "$(PI_DIR)/APPEND_SYSTEM.md, remove the file, and rerun."; \
 		exit 1; \
 	fi
+	@for link in "$(PI_DIR)/extensions/dotfiles" $(PI_SKILL_LINKS); do \
+		if [ -e "$$link" ] && [ ! -L "$$link" ]; then \
+			echo "$$link is a real file or directory, not this repo's symlink; move it away and rerun."; \
+			exit 1; \
+		fi; \
+	done
 	@mkdir -p "$(PI_DIR)/extensions" "$(PI_DIR)/skills"
 	@ln -sfn "$(CURDIR)/rules/dotfiles.md" "$(PI_DIR)/AGENTS.md"
 	@for d in ./skills/*; do ln -sfn "$(CURDIR)/skills/$$(basename "$$d")" "$(PI_DIR)/skills/$$(basename "$$d")"; done
