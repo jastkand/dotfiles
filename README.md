@@ -138,7 +138,8 @@ It touches nothing outside its temp dir.
 
 `pi/test/dotfiles.test.ts` (`bun test`) covers the extension — the same conf, ticket, quota
 and memory cases, plus the footer and the commands against a stubbed pi — so the two
-statuslines are held to one behaviour.
+statuslines are held to one behaviour. `pi/test/session-title.test.ts` covers the titler the
+same way, against a stubbed model registry.
 
 ## Pi
 
@@ -181,6 +182,20 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
     the findings or `--comment` to post them to a GitHub PR through `gh`. The typed command
     runs the same instructions with the thinking level raised to xhigh and puts the session's
     level back once the run settles; the skill on its own runs at the session's level.
+  - **Session titles.** An unnamed session gets a title from its first real request, written
+    by the session's model in a side call beside the agent, usually before the first run
+    ends. A name set by hand always wins, before and during the call, and a `/name`
+    or a clear ends the naming for that session. Greetings and follow-ups ("ok", "go on")
+    name nothing, a `/skill` invocation is titled by its arguments, and a resumed session is
+    named after what it started with. It runs in interactive sessions only; a failed call is
+    reported once and the next request tries again. pi puts the name into its terminal title
+    itself, which is what the tuios pane shows, and the title keeps ticket ids as written, so
+    the footer's ticket segment can come from it. **`/title`** writes a new title from the
+    first and latest requests, replacing any name, and takes over from an automatic call still
+    in flight.
+  - **`/exit`** quits pi like `/quit`, for fingers that leave a shell with `exit`. pi honours
+    a shutdown an extension asks for only once the agent is idle, so a running agent is
+    stopped first, as `/quit` does.
 
   The plan key is resolved from pi's own credentials and goes straight into a request header;
   it is never read from a file or printed. `/reload` picks up an edit to any of the above.
