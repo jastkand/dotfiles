@@ -6,7 +6,7 @@
 // Everything runs against a temp dir and a fake HOME, so the real ~/.pi/agent and ~/.claude
 // are neither read nor written.
 
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +14,7 @@ import { join } from "node:path";
 import registerCodeReview from "../extensions/code-review.ts";
 import { buildReviewPrompt, parseReviewArgs } from "../extensions/code-review-prompt.ts";
 import type { QuotaSource } from "../extensions/quota-source.ts";
+import { createQuotaSource } from "../extensions/quota-source.ts";
 import {
   appendNote,
   buildMemorySection,
@@ -23,7 +24,7 @@ import {
   memoryFileName,
   replaceNote,
 } from "../extensions/memory-store.ts";
-import { cacheJson, fetchQuota, formatCountdown, formatLongCountdown, formatQuota, parseQuota, usageTable, type Quota } from "../extensions/zai-quota.ts";
+import { fetchQuota, formatCountdown, formatLongCountdown, formatQuota, parseQuota, usageTable, type Quota } from "../extensions/zai-quota.ts";
 import { confPaths, findTicket, loadTicketConfig, parseConf, ticketFromConf, ticketFromEnv, ticketFromValues } from "../extensions/statusline.conf.ts";
 
 const tmpDirs: string[] = [];
@@ -196,7 +197,6 @@ describe("parseQuota", () => {
 describe("formatQuota", () => {
   const quota = {
     ...parseQuota([limit({}), limit({ unit: 6, number: 1, percentage: 72, nextResetTime: NOW + 259_200_000 })], NOW),
-    raw: null,
     fetchedAt: NOW,
   };
 
@@ -231,7 +231,7 @@ describe("countdowns and tables", () => {
   });
 
   test("the table lists every window with reset time and time left, fixed-width columns", () => {
-    const quota = { ...parseQuota([limit({}), limit({ unit: 6, number: 1, percentage: 5, nextResetTime: NOW + 259_200_000 })], NOW), raw: null, fetchedAt: NOW };
+    const quota = { ...parseQuota([limit({}), limit({ unit: 6, number: 1, percentage: 5, nextResetTime: NOW + 259_200_000 })], NOW), fetchedAt: NOW };
     const lines = usageTable(quota, NOW_SEC + 60);
     expect(lines).toHaveLength(3);
     expect(lines[0]!.startsWith("window")).toBeTrue();
@@ -239,22 +239,19 @@ describe("countdowns and tables", () => {
     expect(lines[2]).toMatch(/^Current week \(1 week window\)\s+5% used\s+.*\s+in 2d 23h$/);
     expect(usageTable(quota, NOW_SEC + 10_000_000)[1]!.endsWith("already reset")).toBeTrue();
   });
-
-  test("the cache file keeps the shape claude/usage-refresh.sh writes", () => {
-    const raw = { success: true, data: { limits: [] } };
-    const quota = { ...parseQuota([limit({})], NOW), raw, fetchedAt: NOW };
-    const cache = cacheJson(quota) as { fetched_at: number; session: { pct: number; reset_epoch: number; reset_text: string }; weeks: unknown[]; max_pct: number; report: string };
-    expect(cache.fetched_at).toBe(NOW_SEC);
-    expect(cache.session).toMatchObject({ pct: 2, reset_epoch: NOW_SEC + 7200 });
-    expect(cache.session.reset_text).toMatch(/^\w{3} \d{2} at \d{2}:\d{2}/);
-    expect(cache.weeks).toEqual([]);
-    expect(cache.max_pct).toBe(2);
-    expect(JSON.parse(cache.report)).toEqual(raw);
-  });
 });
 
+/** Serves `body` from every fetch until the caller puts `original` back. */
+function serve(body: unknown, status = 200): () => void {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
+  return () => {
+    globalThis.fetch = original;
+  };
+}
+
 describe("fetchQuota", () => {
-  test("hits the quota endpoint on the base URL's host with a bearer header, and returns undefined without success", async () => {
+  test("hits the quota endpoint on the base URL's host with a bearer header, and returns undefined without success or without a usable window", async () => {
     let called: { url: string; auth: string | null } | undefined;
     const original = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -269,13 +266,67 @@ describe("fetchQuota", () => {
       globalThis.fetch = original;
     }
 
-    globalThis.fetch = (async () => new Response(JSON.stringify({ success: false }), { status: 200 })) as typeof fetch;
+    const restore = serve({ success: false });
     try {
       expect(await fetchQuota("https://api.z.ai/api/coding/paas/v4", "k")).toBeUndefined();
+      serve({ success: true, data: { limits: [] } });
+      expect(await fetchQuota("https://api.z.ai/api/coding/paas/v4", "k")).toBeUndefined();
+      serve({ success: true, data: { limits: [{ type: "CREDIT_LIMIT", unit: 99, number: 1, percentage: 50 }] } });
+      expect(await fetchQuota("https://api.z.ai/api/coding/paas/v4", "k")).toBeUndefined();
     } finally {
-      globalThis.fetch = original;
+      restore();
     }
     expect(await fetchQuota("not a url", "k")).toBeUndefined();
+  });
+});
+
+// ---- quota source -----------------------------------------------------------
+
+describe("quota source", () => {
+  const ctx = {
+    model: { provider: "zai" },
+    modelRegistry: {
+      getProviderAuth: async () => ({ auth: { apiKey: "k" } }),
+      getProvider: () => ({ baseUrl: "https://api.z.ai/api/paas/v4" }),
+    },
+  } as unknown as ExtensionContext;
+  const healthy = { success: true, data: { limits: [limit({})] } };
+
+  test("a failed refresh forgets the previous quota instead of serving it until the next attempt", async () => {
+    const restore = serve(healthy);
+    try {
+      const source = createQuotaSource();
+      expect((await source.get(ctx))?.session?.pct).toBe(2);
+
+      serve({ success: false });
+      expect(await source.get(ctx, { force: true })).toBeUndefined();
+      expect(await source.get(ctx)).toBeUndefined();
+
+      serve(healthy);
+      expect((await source.get(ctx, { force: true }))?.session?.pct).toBe(2);
+    } finally {
+      restore();
+    }
+  });
+
+  test("an ordinary read inside the minute is served from memory, and a forced one joins the request in flight", async () => {
+    const restore = serve(healthy);
+    try {
+      let requests = 0;
+      globalThis.fetch = (async () => {
+        requests++;
+        return new Response(JSON.stringify(healthy), { status: 200 });
+      }) as typeof fetch;
+      const source = createQuotaSource();
+      const first = source.get(ctx);
+      expect((await source.get(ctx, { force: true }))?.session?.pct).toBe(2);
+      await first;
+      expect(requests).toBe(1);
+      await source.get(ctx);
+      expect(requests).toBe(1);
+    } finally {
+      restore();
+    }
   });
 });
 

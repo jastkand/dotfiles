@@ -132,9 +132,9 @@ make test   # == make test-claude + make test-pi
 repo, covering the config precedence chain, every incomplete-config case, and `patch-settings.sh`.
 It touches nothing outside its temp dir.
 
-`pi/test/dotfiles.test.ts` (`bun test`) covers the pure half of the pi extension with the same
-cases — conf parsing, the precedence chain, ticket detection, the quota windows and
-countdowns, the memory store — so the two statuslines are held to one behaviour.
+`pi/test/dotfiles.test.ts` (`bun test`) covers the extension — the same conf, ticket, quota
+and memory cases, plus the footer and the commands against a stubbed pi — so the two
+statuslines are held to one behaviour.
 
 ## Pi
 
@@ -161,7 +161,7 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
     above 90%) through
     `ctx.ui.setStatus`, so they land on the footer's status row and keep working across pi
     upgrades. The quota comes from the same Z.ai endpoint `usage-refresh.sh` reads, at most
-    once a minute, and is cached to `~/.pi/agent/usage-cache.json` in the same shape.
+    once a minute per session.
   - **`/my-usage`** prints the quota table into the transcript without entering the model's
     context, so it costs no tokens. There is no `/usage` fallback: it is Z.ai-only.
   - **`remember`** and **`/memory`.** pi has no built-in memory, so `- kapish?` relies on a tool

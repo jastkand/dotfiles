@@ -16,7 +16,6 @@ export interface Quota {
   session: QuotaWindow | null;
   weeks: QuotaWindow[];
   maxPct: number;
-  raw: unknown;
   fetchedAt: number;
 }
 
@@ -35,7 +34,7 @@ const UNIT_MINUTES: Record<string, number> = { "1": 1440, "3": 60, "5": 1, "6": 
 const UNIT_NAMES: Record<string, string> = { "1": "day", "3": "hour", "5": "minute", "6": "week" };
 const SESSION_LABEL = "S";
 
-export function parseQuota(limits: unknown, nowMs: number): Omit<Quota, "fetchedAt" | "raw"> {
+export function parseQuota(limits: unknown, nowMs: number): Omit<Quota, "fetchedAt"> {
   const rows = (Array.isArray(limits) ? limits : [])
     .filter((limit): limit is Limit => !!limit && typeof limit === "object")
     .flatMap((limit) => {
@@ -54,7 +53,7 @@ export function parseQuota(limits: unknown, nowMs: number): Omit<Quota, "fetched
     .sort((a, b) => a.min - b.min);
 
   const nowSec = Math.floor(nowMs / 1000);
-  const quota: Omit<Quota, "fetchedAt" | "raw"> = { session: null, weeks: [], maxPct: 0 };
+  const quota: Omit<Quota, "fetchedAt"> = { session: null, weeks: [], maxPct: 0 };
   rows.forEach((row, index) => {
     // A 5-hour reset more than 5h+1m out is a timezone bug on the API side (CodexBar
     // guards the same way): keep the percentage, drop the countdown. 0 means no reset time.
@@ -118,18 +117,6 @@ export function usageTable(quota: Quota, nowSec: number): string[] {
   ];
 }
 
-/** The cache shape of claude/usage-refresh.sh, so anything that reads one cache reads the other. */
-export function cacheJson(quota: Quota): Record<string, unknown> {
-  const window = (w: QuotaWindow) => ({ label: w.label, name: w.name, pct: w.pct, reset_text: w.resetEpoch === null ? "" : formatReset(w.resetEpoch), reset_epoch: w.resetEpoch });
-  return {
-    fetched_at: Math.floor(quota.fetchedAt / 1000),
-    session: quota.session ? window(quota.session) : null,
-    weeks: quota.weeks.map(window),
-    max_pct: quota.maxPct,
-    report: typeof quota.raw === "string" ? quota.raw : JSON.stringify(quota.raw, null, 2),
-  };
-}
-
 export function quotaHost(baseUrl: string): string | undefined {
   try {
     return new URL(baseUrl).host;
@@ -138,7 +125,7 @@ export function quotaHost(baseUrl: string): string | undefined {
   }
 }
 
-/** Fetch the quota. Undefined whenever the answer cannot be trusted: unreachable host, a non-2xx body, or a response without success=true. */
+/** Fetch the quota. Undefined whenever the answer cannot be trusted: an unreachable host, a response without success=true, or a successful one with no usable window. */
 export async function fetchQuota(baseUrl: string, apiKey: string, signal?: AbortSignal): Promise<Quota | undefined> {
   const host = quotaHost(baseUrl);
   if (!host) return undefined;
@@ -150,7 +137,9 @@ export async function fetchQuota(baseUrl: string, apiKey: string, signal?: Abort
     });
     const raw = (await response.json()) as { success?: unknown; data?: { limits?: unknown } };
     if (raw?.success !== true) return undefined;
-    return { ...parseQuota(raw.data?.limits ?? [], Date.now()), raw, fetchedAt: Date.now() };
+    const fetchedAt = Date.now();
+    const quota = parseQuota(raw.data?.limits ?? [], fetchedAt);
+    return quota.session || quota.weeks.length > 0 ? { ...quota, fetchedAt } : undefined;
   } catch {
     return undefined;
   }
