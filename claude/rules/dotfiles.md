@@ -89,8 +89,11 @@ stale WIP into the tree, a PR ballooning to 18k deletions from a lost merge pare
 1. **Treat a ticket's premise as a hypothesis.** Tickets are often written mid-investigation and
    describe the producer correctly while inferring the consequence. Read the consumer and trace
    the retry/recovery path before coding; say plainly when the premise doesn't hold.
-2. **Stay within the ticket's scope.** Same-class issues found elsewhere are listed as
-   follow-ups, not fixed in this PR.
+2. **Scope is the ticket's goal, not its literal list.** A ticket's list of files, paths or call
+   sites is a sample of the problem, not its edge. Before coding, map the whole surface the goal
+   covers and fix all of it in this PR. A follow-up is only for a *different* problem (another
+   goal, another surface) found along the way. If a reviewer would call the PR incomplete without
+   it, it is in scope.
 3. **One branch and one PR per ticket.** Follow-up fixes go on the same branch. Propose a separate
    branch only when the work truly depends on another ticket's unmerged branch, and ask first.
 4. **Assign the ticket when real work starts** (branch cut or code changing): assign to me, move
