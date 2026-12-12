@@ -1,6 +1,6 @@
-// /code-review: Claude Code's built-in review at xhigh effort, run in the current session.
-// The review needs the xhigh thinking level, so the command raises the level for its own run
-// and puts the session's level back once that run settles.
+// /code-review: combined xhigh code review run in the current session.
+// Raises the thinking level to xhigh for the review and puts the session's level back
+// once that run settles.
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { buildReviewPrompt, parseReviewArgs } from "./code-review-prompt.ts";
@@ -11,7 +11,7 @@ export default function registerCodeReview(pi: ExtensionAPI): void {
   let restore: { review: ThinkingLevel; session: ThinkingLevel } | undefined;
 
   pi.registerCommand("code-review", {
-    description: "Review the current diff or a branch for bugs and cleanups at xhigh effort",
+    description: "Review the current diff or a branch for bugs, risk, scale, tests and lean cleanups at xhigh effort",
     handler: async (args, ctx) => {
       if (!ctx.isIdle()) {
         ctx.ui.notify("The agent is busy; /code-review starts a run of its own", "warning");

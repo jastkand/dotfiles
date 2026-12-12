@@ -411,16 +411,24 @@ describe("code review", () => {
     expect(parseReviewArgs("branch max --post")).toEqual({ target: "branch max --post", fix: false, comment: false });
   });
 
-  test("the prompt names the target first and adds one section per flag", () => {
+  test("the prompt names the target first, defaults to report-only, and adds one section per flag", () => {
     const bare = buildReviewPrompt(parseReviewArgs("xhigh cache-and-status"));
     expect(bare.startsWith("Review target: `cache-and-status`\n\n# Code review (xhigh effort)")).toBeTrue();
-    for (const part of ["## Phase 0 — Gather the diff", "### Angle E — wrapper/proxy correctness", "## Phase 3 — Sweep for gaps"]) {
+    for (const part of [
+      "## Phase 0 — Gather diff and context",
+      "### Angle F — Security & data loss",
+      "### Angle G — Scale & concurrency",
+      "## Phase 2 — Sweep for gaps",
+      "## Phase 3 — Verify and deduplicate",
+      "Report findings only; change no code.",
+    ]) {
       expect(bare).toContain(part);
     }
     expect(bare).not.toMatch(/--fix|--comment/);
 
     const flagged = buildReviewPrompt(parseReviewArgs("--comment --fix"));
     expect(flagged.startsWith("# Code review")).toBeTrue();
+    expect(flagged).not.toContain("Report findings only; change no code.");
     expect(flagged.indexOf("## Posting to GitHub (--comment)")).toBeLessThan(flagged.indexOf("## Applying fixes (--fix)"));
   });
 
