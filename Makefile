@@ -9,6 +9,19 @@ PI_SKILL_LINKS = $(addprefix $(PI_DIR)/skills/,$(notdir $(wildcard ./skills/*)))
 
 TUIOS_DIR ?= $(HOME)/Library/Application Support/tuios
 
+# Symlinks each path in $(1) into directory $(2). An installed real copy is replaced only when
+# it matches the repo; one that differs stops the install so edits made there aren't lost.
+define link_into
+	@for src in $(1); do \
+		src=$${src%/}; dst="$(2)/$$(basename "$$src")"; \
+		if [ -e "$$dst" ] && [ ! -L "$$dst" ]; then \
+			diff -rq "$$src" "$$dst" >/dev/null || { echo "$$dst differs from $$src: merge it into the repo first" >&2; exit 1; }; \
+			rm -rf "$$dst"; \
+		fi; \
+		ln -sfn "$(CURDIR)/$${src#./}" "$$dst"; \
+	done
+endef
+
 .PHONY: bootstrap install install-vim install-claude install-pi install-git install-zsh install-herdr install-tuios install-iterm2 install-brew check-brew test test-claude test-pi
 
 # Fresh machine: packages first, then the configs that depend on them.
@@ -127,19 +140,16 @@ install-iterm2:
 # same file pi loads as ~/.pi/agent/AGENTS.md, symlinked so an edit made from either
 # harness's side lands directly in git.
 #
-# Each skills/<name>/ is a vendored upstream skill (see README) and copies into the
-# existing ~/.claude/skills, so a skill that came from elsewhere (tatr) is left alone. The
-# glob deliberately has no trailing slash: with one, BSD cp copies a directory's contents
-# rather than the directory.
+# Each skills/<name>/ is a vendored upstream skill (see README). Skills installed from
+# elsewhere (tatr) are left alone.
 install-claude:
 	@mkdir -p $(CLAUDE_DIR)/commands $(CLAUDE_DIR)/rules $(CLAUDE_DIR)/skills
-	@ln -sfn "$(CURDIR)/rules/dotfiles.md" "$(CLAUDE_DIR)/rules/dotfiles.md"
+	$(call link_into,./rules/*.md,$(CLAUDE_DIR)/rules)
 	@cp ./claude/statusline.sh $(CLAUDE_DIR)/statusline.sh
 	@cp ./claude/usage-refresh.sh $(CLAUDE_DIR)/usage-refresh.sh
 	@chmod +x $(CLAUDE_DIR)/statusline.sh $(CLAUDE_DIR)/usage-refresh.sh
-	@cp ./claude/commands/my-usage.md $(CLAUDE_DIR)/commands/my-usage.md
-	@cp ./claude/commands/xreview.md $(CLAUDE_DIR)/commands/xreview.md
-	@for d in ./skills/*; do cp -R "$$d" $(CLAUDE_DIR)/skills/; done
+	$(call link_into,./claude/commands/*.md,$(CLAUDE_DIR)/commands)
+	$(call link_into,./skills/*/,$(CLAUDE_DIR)/skills)
 	@sh ./claude/patch-settings.sh $(CLAUDE_DIR)/settings.json
 
 # pi: the same standing preferences and skills, plus the extension behind the footer's
