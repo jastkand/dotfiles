@@ -116,7 +116,7 @@ install-iterm2:
 	@cp ./iterm2/*.json "$(HOME)/Library/Application Support/iTerm2/DynamicProfiles/"
 	@defaults write com.googlecode.iterm2 PassOnControlClick -bool true
 
-# Statusline + /my-usage + standing preferences + skills. Leaves ~/.claude/statusline.conf
+# Statusline + /my-usage + /xreview + standing preferences + skills. Leaves ~/.claude/statusline.conf
 # alone (opt-in, see claude/statusline.conf.example) and patches only the statusLine key
 # in settings.json.
 #
@@ -138,6 +138,7 @@ install-claude:
 	@cp ./claude/usage-refresh.sh $(CLAUDE_DIR)/usage-refresh.sh
 	@chmod +x $(CLAUDE_DIR)/statusline.sh $(CLAUDE_DIR)/usage-refresh.sh
 	@cp ./claude/commands/my-usage.md $(CLAUDE_DIR)/commands/my-usage.md
+	@cp ./claude/commands/xreview.md $(CLAUDE_DIR)/commands/xreview.md
 	@for d in ./skills/*; do cp -R "$$d" $(CLAUDE_DIR)/skills/; done
 	@sh ./claude/patch-settings.sh $(CLAUDE_DIR)/settings.json
 

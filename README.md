@@ -37,6 +37,8 @@ Copies into `~/.claude/`:
 - `usage-refresh.sh` — background helper caching `/usage` into `~/.claude/usage-cache.json`
   (or the Z.ai quota endpoint, when `ANTHROPIC_BASE_URL` points at Z.ai)
 - `commands/my-usage.md` — `/my-usage`, reads that cache and reports subscription limits
+- `commands/xreview.md` — `/xreview`, the combined review recipe the pi extension runs as
+  `/code-review`; renamed here because Claude Code ships its own `/code-review` skill
 - `skills/ponytail-audit/`, `skills/ponytail-review/` — `/ponytail-audit` and
   `/ponytail-review`, vendored from upstream; see [Vendored skills](#vendored-skills)
 
@@ -178,7 +180,9 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
     conventions, sweeps for gaps, verifies every candidate against the code, and reports at
     most 15 numbered findings grouped into Must fix / Should fix / Nice to have — with
     `--fix` to apply them and `--comment` to post them to a GitHub PR through `gh`. The run
-    gets the xhigh thinking level; the session's own level returns once it settles.
+    gets the xhigh thinking level; the session's own level returns once it settles. Claude
+    Code gets the same recipe as `/xreview` (`claude/commands/xreview.md`) — renamed, since
+    `/code-review` is native there.
   - **Session titles.** An unnamed session gets a title from its first real request, written
     by the session's model in a side call beside the agent, usually before the first run
     ends. A name set by hand always wins, before and during the call, and a `/name`
