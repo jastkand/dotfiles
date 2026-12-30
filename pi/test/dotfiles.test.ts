@@ -1,5 +1,5 @@
 // Tests for pi/extensions: conf parsing and ticket detection, the quota parser and
-// formatters, the memory store, /code-review, and the statusline against a stubbed pi
+// formatters, the memory store, /xreview, and the statusline against a stubbed pi
 // (pi-tui mocked). Run with `make test-pi`, or directly:
 // bun test pi/test
 //
@@ -11,8 +11,8 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import registerCodeReview from "../extensions/code-review.ts";
-import { buildReviewPrompt, parseReviewArgs } from "../extensions/code-review-prompt.ts";
+import registerXreview from "../extensions/xreview.ts";
+import { buildReviewPrompt, parseReviewArgs } from "../extensions/xreview-prompt.ts";
 import type { QuotaSource } from "../extensions/quota-source.ts";
 import { createQuotaSource } from "../extensions/quota-source.ts";
 import {
@@ -441,7 +441,7 @@ describe("code review", () => {
     const notices: string[] = [];
     const pi = {
       registerCommand: (name: string, command: { handler: typeof run }) => {
-        expect(name).toBe("code-review");
+        expect(name).toBe("xreview");
         run = command.handler;
       },
       on: (event: string, handler: () => void) => handlers.set(event, handler),
@@ -451,7 +451,7 @@ describe("code review", () => {
       },
       sendUserMessage: (text: string) => sent.push(text),
     } as unknown as ExtensionAPI;
-    registerCodeReview(pi);
+    registerXreview(pi);
 
     const context = (idle: boolean) => ({ isIdle: () => idle, ui: { notify: (message: string) => notices.push(message) } }) as unknown as ExtensionCommandContext;
     await run!("xhigh feature/login", context(true));

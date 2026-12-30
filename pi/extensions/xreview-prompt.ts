@@ -1,7 +1,8 @@
-// The /code-review prompt: multi-angle xhigh review combining Claude Code's /code-review
-// angles with ponytail-review's risk, scale, test, lean, and verification rules. A leading
-// level word is still accepted, so `/code-review xhigh <branch>` keeps working. No pi imports,
-// so `make test-pi` covers it.
+// The /xreview prompt, the same recipe as Claude Code's claude/commands/xreview.md: multi-angle
+// xhigh review combining Claude Code's /code-review angles with ponytail-review's risk, scale,
+// test, lean, and verification rules. A leading level word is still dropped, so
+// `/code-review xhigh <branch>` muscle memory keeps working. No pi imports, so `make test-pi`
+// covers it.
 
 const LEVEL = /^(?:low|medium|high|xhigh|max)$/i;
 const FLAGS = ["comment", "fix"] as const;
@@ -158,11 +159,12 @@ underlying mechanism, and name that change.
 ### Conventions (AGENTS.md / CLAUDE.md)
 
 Find the instruction files that govern the changed code: the user-level
-\`~/.pi/agent/AGENTS.md\`, the repo-root \`AGENTS.md\` or \`CLAUDE.md\`, plus any
-\`AGENTS.md\`, \`CLAUDE.md\` or \`CLAUDE.local.md\` in a directory that is an
-ancestor of a changed file (a directory's file only applies to files at or below
-it). Read each one that exists, then check the diff for clear violations of the
-rules they state.
+instructions that exist — \`~/.claude/CLAUDE.md\`, everything in
+\`~/.claude/rules/\`, \`~/.pi/agent/AGENTS.md\` — the repo-root \`AGENTS.md\` or
+\`CLAUDE.md\`, plus any \`AGENTS.md\`, \`CLAUDE.md\` or \`CLAUDE.local.md\` in a
+directory that is an ancestor of a changed file (a directory's file only applies
+to files at or below it). Read each one that exists, then check the diff for
+clear violations of the rules they state.
 
 Only flag a violation when you can quote the exact rule and the exact line that
 breaks it — no style preferences, no vague "spirit of the doc" inferences. In

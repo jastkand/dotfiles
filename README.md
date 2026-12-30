@@ -5,7 +5,7 @@ make bootstrap      # fresh machine: brew packages, then configs
 make                # configs only (vim + claude + pi + git + zsh + herdr)
 make install-claude
 make install-pi     # ~/.pi/agent: the same rules and skills, plus the footer, memory
-                    # and /code-review extension -- all symlinks into this repo
+                    # and /xreview extension -- all symlinks into this repo
 make install-git    # ~/.gitignore_global, plus an include.path entry so this repo's
                     # .gitconfig applies. ~/.gitconfig itself is never overwritten:
                     # identity, gpg and lfs settings are machine-local
@@ -37,8 +37,9 @@ Copies into `~/.claude/`:
 - `usage-refresh.sh` — background helper caching `/usage` into `~/.claude/usage-cache.json`
   (or the Z.ai quota endpoint, when `ANTHROPIC_BASE_URL` points at Z.ai)
 - `commands/my-usage.md` — `/my-usage`, reads that cache and reports subscription limits
-- `commands/xreview.md` — `/xreview`, the combined review recipe the pi extension runs as
-  `/code-review`; renamed here because Claude Code ships its own `/code-review` skill
+- `commands/xreview.md` — `/xreview`, the combined review recipe, the same command
+  the pi extension registers; named `xreview` rather than `/code-review` because
+  Claude Code ships its own `/code-review` skill
 - `skills/ponytail-audit/`, `skills/ponytail-review/` — `/ponytail-audit` and
   `/ponytail-review`, vendored from upstream; see [Vendored skills](#vendored-skills)
 
@@ -172,17 +173,18 @@ Symlinks into `~/.pi/agent/`, nothing copied and nothing else touched (`settings
     (`feedback.md` by default; `replace` updates an existing note, `forget` deletes one), and
     every later session gets all notes injected into its system prompt as a `<memory>`
     section. `/memory` shows what is loaded. The files are plain Markdown, editable by hand.
-  - **`/code-review`** runs a combined xhigh review in the current session, merging Claude
+  - **`/xreview`** runs a combined xhigh review in the current session, merging Claude
     Code's multi-angle review with `ponytail-review`'s risk, scale, test, lean and
-    verification checks: `/code-review xhigh <branch>` (the level word is optional) hunts
+    verification checks: `/xreview xhigh <branch>` (the leading level word is optional)
+    hunts
     across bugs, removed invariants, data flow, pitfalls, wrappers, security/data loss,
     load-calibrated scale, missing tests, lean/reuse, efficiency, altitude and repo
     conventions, sweeps for gaps, verifies every candidate against the code, and reports at
     most 15 numbered findings grouped into Must fix / Should fix / Nice to have — with
     `--fix` to apply them and `--comment` to post them to a GitHub PR through `gh`. The run
-    gets the xhigh thinking level; the session's own level returns once it settles. Claude
-    Code gets the same recipe as `/xreview` (`claude/commands/xreview.md`) — renamed, since
-    `/code-review` is native there.
+    gets the xhigh thinking level; the session's own level returns once it settles.
+    Claude Code's `/xreview` (`claude/commands/xreview.md`) is the same recipe, so the
+    name matches in both harnesses.
   - **Session titles.** An unnamed session gets a title from its first real request, written
     by the session's model in a side call beside the agent, usually before the first run
     ends. A name set by hand always wins, before and during the call, and a `/name`

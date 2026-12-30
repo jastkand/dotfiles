@@ -153,7 +153,7 @@ install-claude:
 	@sh ./claude/patch-settings.sh $(CLAUDE_DIR)/settings.json
 
 # pi: the same standing preferences and skills, plus the extension behind the footer's
-# ticket and quota segments, /my-usage, the remember tool, /code-review, /exit and session
+# ticket and quota segments, /my-usage, the remember tool, /xreview, /exit and session
 # titles. Everything is a symlink into this repo, so an edit in either place is the same edit
 # and nothing here copies over a machine-local file.
 #

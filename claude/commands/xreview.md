@@ -5,9 +5,10 @@ argument-hint: "[branch | PR number | path] [--fix] [--comment]"
 
 # Combined code review
 
-The combined review this repo's pi extension runs as `/code-review`: Claude Code's
-multi-angle review merged with `ponytail-review`'s risk, scale, test, lean and verification
-checks. Named `xreview` here because Claude Code ships its own built-in `/code-review`.
+Claude Code's multi-angle review merged with `ponytail-review`'s risk, scale, test, lean
+and verification checks — the same combined review this repo's pi extension registers
+as `/xreview`, one name in both harnesses. Named `xreview` rather than `/code-review`
+because Claude Code ships its own built-in `/code-review`.
 
 `$ARGUMENTS` holds an optional target — a branch, a PR number, or a path — plus the flags
 `--fix` and `--comment` (sections at the end). Strip the flags, drop backticks and a
@@ -144,11 +145,11 @@ underlying mechanism, and name that change.
 #### Conventions (AGENTS.md / CLAUDE.md)
 
 Find the instruction files that govern the changed code: the user-level
-`~/.claude/CLAUDE.md` and everything in `~/.claude/rules/`, the repo-root
-`AGENTS.md` or `CLAUDE.md`, plus any `AGENTS.md`, `CLAUDE.md` or
-`CLAUDE.local.md` in a directory that is an ancestor of a changed file (a
-directory's file only applies to files at or below it). Read each one that
-exists, then check the diff for clear violations of the rules they state.
+instructions that exist — `~/.claude/CLAUDE.md`, everything in `~/.claude/rules/`,
+`~/.pi/agent/AGENTS.md` — the repo-root `AGENTS.md` or `CLAUDE.md`, plus any
+`AGENTS.md`, `CLAUDE.md` or `CLAUDE.local.md` in a directory that is an ancestor of
+a changed file (a directory's file only applies to files at or below it). Read each
+one that exists, then check the diff for clear violations of the rules they state.
 
 Only flag a violation when you can quote the exact rule and the exact line that
 breaks it — no style preferences, no vague "spirit of the doc" inferences. In
